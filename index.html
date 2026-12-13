@@ -15,7 +15,7 @@
  <header class="masthead">
   <a class="brand" href="#" aria-label="霜线主页"><span class="brand-mark">╱╲</span><span>FROSTLINE<span class="brand-sub">AIR &amp; SEA COMBAT</span></span></a>
   <nav class="base-tabs" aria-label="基地设施"><button data-base="aircraft" class="selected" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2 8 7 5v2l-7-2-1 5h-2l-1-5-7 2v-2l7-5Z"/></svg>机库<span>HANGAR</span></button><button data-base="destroyer" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18l-3 5H7l-4-5Zm5-2V8h9v4M12 8V3m-3 2h7M3 21q3-2 6 0t6 0t6 0"/></svg>海军基地<span>NAVAL BASE</span></button></nav>
-  <div class="base-account"><span class="status-dot"></span><span>本地指挥官<small>2 架飞机 · 3 艘战舰</small></span></div>
+  <div class="base-account"><span class="status-dot"></span><span>本地指挥官<small>6 架飞机 · 3 艘战舰</small></span></div>
   <button id="navalWorkshopBtn" class="workshop-open" hidden>武器战备</button>
   <button id="arsenalBtn" class="workshop-open">武器商店</button>
   <span id="baseWallet" class="base-wallet" aria-live="polite"></span>
@@ -43,10 +43,32 @@
   <button id="guideBtn" class="base-guide">操作指南 <span>↗</span></button>
  </section>
  <footer class="fleet-deck">
-  <div class="fleet-heading"><span>我的载具 <small>OWNED VEHICLES</small><b>05</b></span><span class="fleet-station">北境基地 / NORTHERN BASE</span><span class="fleet-record">任务最高纪录 <strong id="bestScore">00000 <small>PTS</small></strong></span></div>
-  <div class="fleet-cards" role="group" aria-label="已拥有的飞机与战舰">
-   <button data-vehicle="aircraft" class="vehicle-card selected" aria-pressed="true"><span class="vehicle-card-status">已拥有 <i></i></span><svg class="vehicle-card-art" viewBox="0 0 150 70" aria-hidden="true"><path d="m10 39 46-8 25-21 7 2-10 18 25 1 18-9 7 2-8 18-30 8-20 13-8-1 7-13-44-1-15-6Z"/><path d="m24 39 79-4m-39-2 18 7"/></svg><span class="vehicle-card-name">F/A-18C <strong>大黄蜂</strong><small>多用途战斗机</small></span><span class="vehicle-card-detail">双发 / 空空导弹 / 热焰弹</span><span class="vehicle-card-check">✓</span></button>
-   <button data-vehicle="j16" class="vehicle-card" aria-pressed="false"><span class="vehicle-card-status">已拥有 <i></i></span><svg class="vehicle-card-art" viewBox="0 0 150 70" aria-hidden="true"><path d="m4 41 34-7 15-2 7-6h12l7 6 25 1 13-19h7l-4 19 20 1 6 4-6 5-28 2-15 10h-8l5-9-36 1-33-1Z"/><path d="m53 32 19 0m6 6 40-1m-60 4 12 6"/></svg><span class="vehicle-card-name">J-16 <strong>歼-16</strong><small>重型多用途战斗机</small></span><span class="vehicle-card-detail">双座 / 霹雳-15 / 鹰击-83K</span><span class="vehicle-card-check">✓</span></button>
+  <div class="fleet-heading"><span>我的载具 <small>OWNED VEHICLES</small><b>09</b></span><div class="fleet-paging"><button id="fleetPrev" aria-label="向左浏览载具" aria-controls="fleetCards">‹</button><button id="fleetNext" aria-label="向右浏览载具" aria-controls="fleetCards">›</button></div><span class="fleet-station">北境基地 / NORTHERN BASE</span><span class="fleet-record">任务最高纪录 <strong id="bestScore">00000 <small>PTS</small></strong></span></div>
+  <div id="fleetCards" class="fleet-cards" role="group" aria-label="已拥有的飞机与战舰">
+   <button data-vehicle="aircraft" class="vehicle-card flight-card selected" aria-pressed="true">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/fa18c.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">F/A-18C <strong>大黄蜂</strong><small>标准多用途战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
+   <button data-vehicle="j16" class="vehicle-card flight-card" aria-pressed="false">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/j16.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">J-16 <strong>歼-16</strong><small>重型多用途战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
+   <button data-vehicle="j20" class="vehicle-card flight-card" aria-pressed="false">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/j20.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">J-20 <strong>歼-20</strong><small>双发隐身战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
+   <button data-vehicle="j35" class="vehicle-card flight-card" aria-pressed="false">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/j35.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">J-35 <strong>歼-35</strong><small>舰载隐身战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
+   <button data-vehicle="f35" class="vehicle-card flight-card" aria-pressed="false">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/f35.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">F-35A <strong>闪电 II</strong><small>单发多用途战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
+   <button data-vehicle="f22" class="vehicle-card flight-card" aria-pressed="false">
+    <span class="vehicle-card-status">已拥有 <i></i></span><img src="./assets/hangar/f22.png" class="flight-art" alt="">
+    <span class="vehicle-card-name">F-22A <strong>猛禽</strong><small>双发制空战斗机</small></span><span class="vehicle-card-check">✓</span>
+   </button>
    <button data-vehicle="destroyer" class="vehicle-card" aria-pressed="false"><span class="vehicle-card-status">已拥有 <i></i></span><svg class="vehicle-card-art" viewBox="0 0 150 70" aria-hidden="true"><path d="m6 48 133-4-12 13H25L6 48Zm35-3 2-13h36l5 12m-27-12V22h14v10m-7-10V9m-8 7h17m13 29V36h21v8m-73 2V39h12v7m-8-6-15-4"/></svg><span class="vehicle-card-name">D-21 <strong>霜卫</strong><small>防空驱逐舰</small></span><span class="vehicle-card-detail">舰炮 / 防空导弹 / 反舰导弹</span><span class="vehicle-card-check">✓</span></button>
    <button data-vehicle="burke" class="vehicle-card" aria-pressed="false"><span class="vehicle-card-status">已拥有 <i></i></span><svg class="vehicle-card-art" viewBox="0 0 150 70" aria-hidden="true"><path d="m6 48 133-4-12 13H25L6 48Zm35-3 2-13h36l5 12m-27-12V22h14v10m-7-10V9m-8 7h17m13 29V36h21v8m-73 2V39h12v7m-8-6-15-4"/></svg><span class="vehicle-card-name">DDG-51 <strong>阿利·伯克级</strong><small>防空驱逐舰</small></span><span class="vehicle-card-detail">区域防空 / 3 通道 / 自动近防</span><span class="vehicle-card-check">✓</span></button>
    <button data-vehicle="type052d" class="vehicle-card" aria-pressed="false"><span class="vehicle-card-status">已拥有 <i></i></span><svg class="vehicle-card-art" viewBox="0 0 150 70" aria-hidden="true"><path d="m6 48 133-4-12 13H25L6 48Zm35-3 2-13h36l5 12m-27-12V22h14v10m-7-10V9m-8 7h17m13 29V36h21v8m-73 2V39h12v7m-8-6-15-4"/></svg><span class="vehicle-card-name">DDG-172 <strong>052D 型</strong><small>防空驱逐舰</small></span><span class="vehicle-card-detail">机动防空 / 2 通道 / 自动近防</span><span class="vehicle-card-check">✓</span></button>

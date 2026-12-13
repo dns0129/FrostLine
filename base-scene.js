@@ -2,14 +2,16 @@ import {makePlayableShip} from './playable-ships.js';
 import {isShipVehicle,SHIPS} from './ship-systems.js';
 import * as THREE from './vendor/three.module.js';
 import { makeFA18 } from './fa18.js';
+import { makeFighter } from './imported-airframe.js';
+import { AIRCRAFT } from './aircraft-systems.js';
 import { makeJ16 } from './j16.js';
 import { makeDestroyer } from './destroyer.js';
 
 const clamp = THREE.MathUtils.clamp;
 export function baseCameraPose(vehicle, yaw, pitch, zoom, aspect = 1.7) {
   const ship = isShipVehicle(vehicle);
-  // The J-16 is about 22 m long against the Hornet's 17 m; frame it equally.
-  const radius = (ship ? 195*(SHIPS[vehicle].halfLength/55) : vehicle === 'j16' ? 36 : 30) * clamp(zoom, .7, 1.65) * Math.max(1, 1.35 / aspect);
+  const length = AIRCRAFT[vehicle]?.real?.lengthM ?? 17.1;
+  const radius = (ship ? 195*(SHIPS[vehicle].halfLength/55) : vehicle === 'j16' ? 36 : length * 1.75) * clamp(zoom, .7, 1.65) * Math.max(1, 1.35 / aspect);
   const angle = clamp(pitch, .09, .75);
   return {
     position: [Math.sin(yaw) * radius * Math.cos(angle), Math.sin(angle) * radius + (ship ? 7 : 1.8), Math.cos(yaw) * radius * Math.cos(angle)],
@@ -104,11 +106,14 @@ export class BaseScene {
     // One parked airframe per owned aircraft; setVehicle shows the selected one.
     this.jets = { aircraft: makeFA18(this.world.fa18Assets,this.world.jetAssets,{parked:true}),
       j16: makeJ16(this.world.j16Assets,this.world.jetAssets,{parked:true}) };
+    for (const [id,asset] of Object.entries(this.world.fighterAssets ?? {})) {
+      this.jets[id] = makeFighter(asset, this.world.jetAssets, true);
+    }
     for (const jet of Object.values(this.jets)) {
       // Rest the tyres at the top of the concrete slab (Y = -0.07).
-      jet.position.y = jet.userData.groundOffset - (jet.userData.modelId === 'j16' ? .09 : .11);
+      jet.position.y = jet.userData.groundOffset - ({ j16:.09, fa18c:.11 }[jet.userData.modelId] ?? .07);
       jet.userData.exhaust.visible = false; jet.userData.exhaustCore.visible = false;
-      jet.traverse(mesh => { if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
+      jet.traverse(mesh => { if (mesh.isMesh) { mesh.castShadow = mesh.userData.role !== 'national-markings' && !mesh.material.transparent; mesh.receiveShadow = true; } });
       g.add(jet);
     }
     this.jet = this.jets.aircraft;
@@ -167,7 +172,7 @@ export class BaseScene {
     }
   }
   setVehicle(vehicle) {
-    const next = (isShipVehicle(vehicle)||vehicle==='j16') ? vehicle : 'aircraft';
+    const next = (isShipVehicle(vehicle)||Object.hasOwn(this.jets,vehicle)) ? vehicle : 'aircraft';
     if (next !== this.vehicle || !this.initialized) {
       this.vehicle = next; this.initialized = true; this.reset();
       if(isShipVehicle(next)){this.ship=this.ships[next];for(const model of Object.values(this.ships))model.visible=model===this.ship;}

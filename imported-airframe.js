@@ -8,7 +8,7 @@ import { makeJet } from './aircraft.js';
 export function prepareAirframeMaterials(root) {
   root.traverse(o => {
     if (!o.isMesh) return;
-    o.castShadow = !o.material.transparent; o.receiveShadow = true;
+    o.castShadow = !o.material.transparent && o.userData.role !== 'national-markings'; o.receiveShadow = true;
     o.material.envMapIntensity = .65;
     if (o.material.transparent) o.material.depthWrite = false;
     for (const v of Object.values(o.material)) if (v?.isTexture) v.anisotropy = 4;
@@ -83,10 +83,7 @@ function cleanAirframe(assets, aircraftId) {
 // Share the imported airframe/materials between the parked and airborne model.
 // Keep instance-owned plume geometry/materials out of the shared asset disposal.
 export function makeImportedJet(assets, jetAssets, { parked = false, aircraftId, modelId = aircraftId, name, modelName = name } = {}) {
-  const jet = makeJet(jetAssets);
-  for (const child of [...jet.children]) {
-    if (child !== jet.userData.exhaust && child !== jet.userData.exhaustCore) jet.remove(child);
-  }
+  const jet = makeJet(jetAssets, false, { plumesOnly: true });
   jet.name = name;
   const model = cleanAirframe(assets, aircraftId).clone(true); model.name = modelName; jet.add(model);
   const gear = [];
@@ -96,21 +93,27 @@ export function makeImportedJet(assets, jetAssets, { parked = false, aircraftId,
   });
   const nozzles = [...assets.metadata.nozzles].sort((a, b) => a[0] - b[0]);
   const ownedGeometry = [];
+  const [left, right = left] = nozzles;
+  const width = nozzles.length === 1 ? 1.26 : aircraftId === 'f22' ? 1.22 : 1;
   for (const plume of [jet.userData.exhaust, jet.userData.exhaustCore]) {
     const geometry = plume.geometry.clone(), position = geometry.attributes.position;
+    // Each plume template contains two equal, non-indexed halves, port first.
+    if (nozzles.length === 1) geometry.setDrawRange(0, position.count / 2);
     for (let i = 0; i < position.count; i++) {
       const oldX = position.getX(i), side = oldX < 0 ? -1 : 1;
-      const anchor = nozzles[side < 0 ? 0 : 1];
-      position.setX(i, anchor[0] + (oldX - side * .97));
+      const anchor = side < 0 ? left : right;
+      position.setX(i, anchor[0] + (oldX - side * .97) * width);
+      if (aircraftId === 'f22') position.setZ(i, position.getZ(i) * .49);
     }
     position.needsUpdate = true; geometry.computeBoundingBox(); geometry.computeBoundingSphere();
     plume.geometry = geometry; ownedGeometry.push(geometry);
-    plume.position.set(0, (nozzles[0][1] + nozzles[1][1]) / 2,
-      (nozzles[0][2] + nozzles[1][2]) / 2 + .015);
+    plume.position.set(0, (left[1] + right[1]) / 2,
+      (left[2] + right[2]) / 2 + .015);
     plume.visible = !parked && plume === jet.userData.exhaust;
   }
   jet.userData.modelId = modelId; jet.userData.aircraftId = aircraftId; jet.userData.gear = gear;
-  jet.userData.airframeScale = assets.metadata.span / 17.1;
+  // Narrow wings can otherwise put a long aft fuselage below the default frame.
+  jet.userData.airframeScale = Math.max(assets.metadata.span / 17.1, left[2] / 10.4);
   jet.userData.wingtips = assets.metadata.wingtips.map(p => new THREE.Vector3(...p));
   jet.userData.groundOffset = assets.metadata.parkedGroundOffset;
   // Empty compatibility group for old scene snapshots; no weapon racks,
@@ -137,4 +140,31 @@ export async function loadFormationJet() {
   const { scene } = await new GLTFLoader().loadAsync(url.href);
   prepareAirframeMaterials(scene);
   return scene;
+}
+
+// The new models carry their ground and visual attachment points in the GLB.
+export function prepareFighterAssets(scene, id) {
+  const body = scene.children.find(o => o.userData.modelId === id);
+  if (!body || !body.userData.nozzles?.length || !body.userData.wingtips?.length) {
+    disposeAirframeObjects(scene);
+    throw new Error('Invalid flight model: '+id);
+  }
+  prepareAirframeMaterials(scene);
+  let disposed = false;
+  return { scene, metadata:body.userData, dispose() {
+    if (disposed) return;
+    disposed = true;
+    disposeAirframeObjects(scene, this.cleanScene);
+  }};
+}
+
+export async function loadFighter(id) {
+  const url = new URL('./assets/models/'+id+'.glb',import.meta.url);
+  const {scene} = await new GLTFLoader().loadAsync(url.href);
+  return prepareFighterAssets(scene, id);
+}
+
+export function makeFighter(assets, jetAssets, parked = false) {
+  const aircraftId = assets.metadata.modelId;
+  return makeImportedJet(assets, jetAssets, {aircraftId, parked, name:aircraftId.toUpperCase()});
 }

@@ -2,7 +2,8 @@ import {makePlayableShip} from './playable-ships.js';
 import * as THREE from './vendor/three.module.js';
 import { makeTerrain } from './terrain.js';
 import { makeJetAssets, makeJet } from './aircraft.js';
-import { loadFormationJet, disposeAirframeObjects } from './imported-airframe.js';
+import { FIGHTER_IDS } from './aircraft-systems.js';
+import { loadFighter, makeFighter, loadFormationJet, disposeAirframeObjects } from './imported-airframe.js';
 import { loadFA18Assets, makeFA18 } from './fa18.js';
 import { loadJ16Assets, makeJ16 } from './j16.js';
 import { loadNavalAssets } from './naval-assets.js';
@@ -130,16 +131,21 @@ export class WorldRenderer {
       console.warn('Using the fallback K-7 mesh', error);
       return null;
     });
-    this.modelReady = Promise.allSettled([missilesReady.then(loadFA18Assets), missilesReady.then(loadJ16Assets), loadNavalAssets()]).then(async results => {
+    this.modelReady = Promise.allSettled([missilesReady.then(loadFA18Assets), missilesReady.then(loadJ16Assets), loadNavalAssets(), ...FIGHTER_IDS.map(loadFighter)]).then(async results => {
       const [missiles, formation] = await Promise.all([missilesReady, formationReady]);
       const loaded = results.filter(r => r.status === 'fulfilled').map(r => r.value), failed = results.find(r => r.status === 'rejected');
       if (this.disposed || failed) { loaded.forEach(assets => assets.dispose()); missiles?.dispose(); disposeAirframeObjects(formation); if (failed) throw failed.reason; return; }
-      const [fa18, j16, naval] = loaded;
+      const [fa18, j16, naval, ...fighters] = loaded;
       this.fa18Assets = fa18; this.j16Assets = j16; this.navalAssets = naval; this.scene.remove(this.playerJet);
       this.missileModels = missiles; this.storeTemplates = missiles?.templates || {};
       this.playerJets = { fa18c: makeFA18(fa18, this.jetAssets), j16: makeJ16(j16, this.jetAssets) };
+      this.fighterAssets = Object.fromEntries(fighters.map(asset => [asset.metadata.modelId, asset]));
+      for (const [id, asset] of Object.entries(this.fighterAssets)) this.playerJets[id] = makeFighter(asset, this.jetAssets);
       this.jetAssets.formation = formation;
-      this.playerJets.j16.visible = false; this.scene.add(this.playerJets.fa18c, this.playerJets.j16);
+      for (const [id,jet] of Object.entries(this.playerJets)) {
+        jet.visible = id === 'fa18c';
+        this.scene.add(jet);
+      }
       this.playerJet = this.playerJets.fa18c;
       this.playerShips={destroyer:this.playerShip,burke:makePlayableShip(naval.assets,'burke'),type052d:makePlayableShip(naval.assets,'type052d')};
       for(const [id,model] of Object.entries(this.playerShips)){model.visible=false;if(id!=='destroyer')this.scene.add(model);}
@@ -388,6 +394,7 @@ export class WorldRenderer {
     this.ambientFleet?.dispose();this.navalAssets?.dispose();
     this.disposed=true;this.terrain.userData.dispose();this.scene.remove(this.terrain);
     for(const jet of this.playerJets?Object.values(this.playerJets):[this.playerJet]){jet?.userData.dispose?.();this.scene.remove(jet);}
+    for (const asset of Object.values(this.fighterAssets ?? {})) asset.dispose();
     this.fa18Assets?.dispose();this.j16Assets?.dispose();
     // Launched missiles share the missile templates: retire them before releasing the owner.
     for(const mesh of this.missileMeshes){this.scene.remove(mesh);mesh.clear();}this.missileModels?.dispose();

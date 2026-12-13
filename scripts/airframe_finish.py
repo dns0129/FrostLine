@@ -130,7 +130,7 @@ def tails(coll, x, y, z, radius, parent=None):
     # Concentric dark recesses and overlapping, slightly varied reflective
     # edges keep both exhausts readable against a bright sky or concrete.
     metal, liner = Batch(), Batch()
-    for side in (-1, 1):
+    for side in ((-1, 1) if x else (1,)):
         def ring(profile, tint, inward=False):
             v, f = K.lathe([(depth*radius, r*radius) for depth, r in profile],
                            24 if parent else 36, (side*x, y, z), False)

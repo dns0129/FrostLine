@@ -30,7 +30,7 @@ const VEHICLES=OWNED_VEHICLES.map(v=>v.id);
 let navalReadiness=normalizeReadiness(safeRead('frostline-naval-v1',null));
 let selectedVehicle=VEHICLES.includes(settings.vehicle)?settings.vehicle:'aircraft';
 // The hangar tab returns to whichever jet was last chosen.
-let hangarVehicle=!isShipVehicle(selectedVehicle)?selectedVehicle:settings.hangarVehicle==='j16'?'j16':'aircraft';
+let hangarVehicle=!isShipVehicle(selectedVehicle)?selectedVehicle:aircraftIdFor(settings.hangarVehicle)?settings.hangarVehicle:'aircraft';
 let cannonAim=null;
 let navalVehicle=isShipVehicle(selectedVehicle)?selectedVehicle:isShipVehicle(settings.navalVehicle)?settings.navalVehicle:'destroyer';
 const isShip=()=>isShipVehicle(selectedVehicle);
@@ -69,7 +69,27 @@ const sortie=new SortieFlow($('sortieFlow'),{
 const hud=$('hudCanvas'),ctx=hud.getContext('2d');let width=innerWidth,height=innerHeight;
 const modeNames={intercept:'破晓拦截',free:'无尽巡猎',training:'初次升空',naval:'海峡歼敌','naval-training':'舰炮训练',campaign:CAMPAIGN_TITLE};
 const modeCodes={intercept:'INTERCEPT',free:'ENDLESS',training:'TRAINING',naval:'NAVAL','naval-training':'GUNNERY',campaign:'CAMPAIGN'};
-function selectVehicle(vehicle){selectedVehicle=VEHICLES.includes(vehicle)?vehicle:'aircraft';if(!isShip())hangarVehicle=selectedVehicle;else navalVehicle=selectedVehicle;settings.navalVehicle=navalVehicle;settings.vehicle=selectedVehicle;settings.hangarVehicle=hangarVehicle;workshop.setAircraft(aircraftId());save('frostline-settings',settings);document.body.classList.toggle('destroyer-ui',isShip());document.body.dataset.ship=isShip()?selectedVehicle:'';document.querySelectorAll('[data-vehicle]').forEach(e=>{const active=e.dataset.vehicle===selectedVehicle;e.classList.toggle('selected',active);e.setAttribute('aria-pressed',active);});syncBaseVehicle();$('speedLabel').textContent=isShip()?'航速 KTS':'空速 KTS';$('altLabel').textContent=isShip()?'炮仰角 °':'高度 M';$('healthLabel').textContent=isShip()?'舰体':'机体';$('heatLabel').textContent=isShip()?'舰炮温度':'机炮温度';$('gunLabel').textContent=isShip()?'舰炮':'机炮';$('missileLabel').textContent=isShip()?'防空 F':'导弹';$('flareLabel').textContent=isShip()?'诱饵':'热焰弹';$('touchFlare').innerHTML=(isShip()?'诱饵':'热焰弹')+'<span>X</span>';$('touchMissile').firstChild.textContent=isShip()?'防空':'导弹';$('touchBoost').textContent=isShip()?'全速':'加力';$('throttle').min=isShip()?'0':'12';$('joystick').setAttribute('aria-label',isShip()?'舰船转舵摇杆':'飞行摇杆');$('joystick').querySelector('span').textContent=isShip()?'舰船转舵':'飞行控制';$('desktopHints').innerHTML=isShip()?'<span>A/D 转舵</span><span>J/L 视角左右</span><span>W/S 视角上下</span><span>空格 开炮</span><span>F 防空</span><span>R 反舰</span><span>Tab 换目标</span><span>右键拖动 瞄准</span><span>滚轮 缩放</span><span>V 回正</span><span>C 舰桥</span>':'<span>W/S 俯仰</span><span>A/D 滚转</span><span>空格 机炮</span><span>F 空空</span><span>R 反舰</span><span>B 弹种</span><span>X 诱饵</span><span>C 视角</span><span>ESC 暂停</span>';$('guideTrain').innerHTML=(isShip()?'进入舰船训练':'进入飞行训练')+' <span>↗</span>';selectMode(selectedMode);syncCameraControls();}
+const fleetCards=$('fleetCards');
+function updateFleetPaging(){
+  $('fleetPrev').disabled=fleetCards.scrollLeft<1;
+  $('fleetNext').disabled=fleetCards.scrollLeft+fleetCards.clientWidth>=fleetCards.scrollWidth-1;
+}
+function showFleetSelection(){
+  const card=fleetCards.querySelector('.selected');
+  if(!card || !fleetCards.clientWidth)return;
+  const bounds=fleetCards.getBoundingClientRect(), item=card.getBoundingClientRect();
+  if(item.left<bounds.left-1 || item.right>bounds.right+1){
+    fleetCards.scrollLeft+=item.left-bounds.left;
+  }
+  updateFleetPaging();
+}
+for (const [id,direction] of [['fleetPrev',-1],['fleetNext',1]]){
+  $(id).addEventListener('click',()=>fleetCards.scrollBy({left:direction*fleetCards.clientWidth*.9,
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+}
+fleetCards.addEventListener('scroll',updateFleetPaging,{passive:true});
+new ResizeObserver(showFleetSelection).observe(fleetCards);
+function selectVehicle(vehicle){selectedVehicle=VEHICLES.includes(vehicle)?vehicle:'aircraft';if(!isShip())hangarVehicle=selectedVehicle;else navalVehicle=selectedVehicle;settings.navalVehicle=navalVehicle;settings.vehicle=selectedVehicle;settings.hangarVehicle=hangarVehicle;workshop.setAircraft(aircraftId());save('frostline-settings',settings);document.body.classList.toggle('destroyer-ui',isShip());document.body.dataset.ship=isShip()?selectedVehicle:'';document.querySelectorAll('[data-vehicle]').forEach(e=>{const active=e.dataset.vehicle===selectedVehicle;e.classList.toggle('selected',active);e.setAttribute('aria-pressed',active);});showFleetSelection();syncBaseVehicle();$('speedLabel').textContent=isShip()?'航速 KTS':'空速 KTS';$('altLabel').textContent=isShip()?'炮仰角 °':'高度 M';$('healthLabel').textContent=isShip()?'舰体':'机体';$('heatLabel').textContent=isShip()?'舰炮温度':'机炮温度';$('gunLabel').textContent=isShip()?'舰炮':'机炮';$('missileLabel').textContent=isShip()?'防空 F':'导弹';$('flareLabel').textContent=isShip()?'诱饵':'热焰弹';$('touchFlare').innerHTML=(isShip()?'诱饵':'热焰弹')+'<span>X</span>';$('touchMissile').firstChild.textContent=isShip()?'防空':'导弹';$('touchBoost').textContent=isShip()?'全速':'加力';$('throttle').min=isShip()?'0':'12';$('joystick').setAttribute('aria-label',isShip()?'舰船转舵摇杆':'飞行摇杆');$('joystick').querySelector('span').textContent=isShip()?'舰船转舵':'飞行控制';$('desktopHints').innerHTML=isShip()?'<span>A/D 转舵</span><span>J/L 视角左右</span><span>W/S 视角上下</span><span>空格 开炮</span><span>F 防空</span><span>R 反舰</span><span>Tab 换目标</span><span>右键拖动 瞄准</span><span>滚轮 缩放</span><span>V 回正</span><span>C 舰桥</span>':'<span>W/S 俯仰</span><span>A/D 滚转</span><span>空格 机炮</span><span>F 空空</span><span>R 反舰</span><span>B 弹种</span><span>X 诱饵</span><span>C 视角</span><span>ESC 暂停</span>';$('guideTrain').innerHTML=(isShip()?'进入舰船训练':'进入飞行训练')+' <span>↗</span>';selectMode(selectedMode);syncCameraControls();}
 function syncBaseVehicle(){
  syncWallet();
  const vehicle=vehicleById(selectedVehicle,workshopProfile,navalReadiness);baseScene.setVehicle(selectedVehicle);

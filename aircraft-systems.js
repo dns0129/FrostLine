@@ -24,6 +24,21 @@ export const STORES = freeze({
   'yj83k': { name: 'YJ-83K 鹰击-83K', short: 'YJ-83K', kind: 'anti-ship', massKg: 600, drag: .07, range: 7500, lockSeconds: 1.5, cone: 45, speed: 290, life: 40, damage: 250, guidance: '主动雷达 / 反舰', visual: { length: 5.2, radius: .18, hang: .08 } },
 });
 const wing = { aim9: 1, aim7: 1, aim120: 2, harpoon: 1 };
+// Visual references describe the game mesh. These four profiles share the
+// existing arcade equipment pools and have no external store geometry.
+function fighter(id, code, name, english, role, description, dimensions, game) {
+  const [lengthM,spanM,engines]=dimensions;
+  const [health,thrust,boostThrust,maxSpeed,boostSpeed,rollRate,pitchRate,emptyKg,internalFuelKg]=game;
+  const preset={name:'内置配置',stores:[]};
+  return { id,code,english,role,description,shortName:name,name:code+' '+name,gun:'机炮',
+    real:{lengthM,spanM,engines}, gameMass:{emptyKg,internalFuelKg,cannonRounds:60,maxPayloadKg:0,maxTakeoffKg:emptyKg+internalFuelKg},
+    base:{health,thrust,boostThrust,maxSpeed,boostSpeed,rollRate,pitchRate,flares:6,gunDamage:24,gunInterval:.078},
+    weapons:id.startsWith('j')?['pl10','pl15','yj83k']:['aim9','aim120','harpoon'],
+    stations:[],presets:{multirole:preset,air:preset,sea:preset,clean:preset},
+    workshopNote:'采用游戏内置配置，技术等级与其他飞机共享。' };
+}
+const massProfile = definition => definition.gameMass ?? definition.real;
+
 // Presets list one store per station, in station order. `doubles` marks dual racks.
 export const AIRCRAFT = freeze({
   fa18c: {
@@ -79,7 +94,20 @@ export const AIRCRAFT = freeze({
     },
     workshopNote: '外翼仅挂 PL-10；内翼可挂 PL-10、PL-15 或鹰击-83K；进气道与机腹串列挂点挂 PL-15。翼尖电子战吊舱为固定设备。',
   },
+  j20: fighter('j20','J-20','歼-20','MIGHTY DRAGON','双发隐身战斗机',
+    '前置鸭翼、大三角翼与外倾双垂尾。游戏中加速快，适合长距离飞行。',
+    [20.4,13,2],[224,48,36,319,347,1.75,.644,18400,9500]),
+  j35: fighter('j35','J-35','歼-35','CARRIER FIGHTER','舰载隐身战斗机',
+    '双发舰载型，带有折翼接缝和双轮前起落架。游戏中滚转轻快，便于连续转向。',
+    [17.3,11.5,2],[205,44,33,304,329,1.93,.685,14100,6700]),
+  f35: fighter('f35','F-35A','闪电 II','LIGHTNING II','单发多用途战斗机',
+    '常规起降型，机身紧凑，采用单发和外倾双垂尾。游戏中操纵平稳，适合低空飞行。',
+    [15.67,10.7,1],[213,42,32,295,318,1.82,.666,13300,8200]),
+  f22: fighter('f22','F-22A','猛禽','RAPTOR','双发制空战斗机',
+    '宽大的菱形机翼配合外倾双垂尾与扁平机尾。游戏中俯仰和滚转响应灵敏。',
+    [18.92,13.56,2],[210,47,36,316,345,1.974,.711,19200,8100]),
 });
+export const FIGHTER_IDS = Object.freeze(Object.keys(AIRCRAFT).filter(id=>AIRCRAFT[id].code));
 export const aircraftById = id => AIRCRAFT[id] || AIRCRAFT.fa18c;
 export const DEFAULT_AIRCRAFT_ID = 'fa18c';
 // The HUD weapon shown once no air-to-air store is left: the airframe's first compatible type.
@@ -116,8 +144,9 @@ export function validateLoadout(loadout, aircraftId = DEFAULT_AIRCRAFT_ID) {
     if (mass > station.limitKg) errors.push(`${station.id} 号挂点超出载荷限制。`);
     payloadKg += mass;
   }
-  if (payloadKg > aircraft.real.maxPayloadKg) errors.push('超出飞机外挂总重限制。');
-  if (aircraft.real.emptyKg + aircraft.real.internalFuelKg + payloadKg > aircraft.real.maxTakeoffKg) errors.push('超出最大起飞重量。');
+  const mass=massProfile(aircraft);
+  if (payloadKg > mass.maxPayloadKg) errors.push('超出飞机外挂总重限制。');
+  if (mass.emptyKg + mass.internalFuelKg + payloadKg > mass.maxTakeoffKg) errors.push('超出最大起飞重量。');
   return { valid: errors.length === 0, errors, payloadKg };
 }
 export function normalizeLoadout(value, aircraftId = DEFAULT_AIRCRAFT_ID) {
@@ -135,7 +164,8 @@ export function loadoutSummary(loadout, aircraftId = DEFAULT_AIRCRAFT_ID) {
     if (store.kind === 'anti-ship') sea += item.count;
     fuelKg += (store.fuelKg || 0) * item.count;
   }
-  return { payloadKg, takeoffKg: aircraft.real.emptyKg + aircraft.real.internalFuelKg + payloadKg, drag, moment, air, sea, fuelKg,
+  const mass=massProfile(aircraft);
+  return { payloadKg, takeoffKg: mass.emptyKg + mass.internalFuelKg + payloadKg, drag, moment, air, sea, fuelKg,
     warning: Math.abs(moment) > 450 ? '左右挂载不平衡：滚转响应下降，建议左右配对。' : '' };
 }
 export const UPGRADE_TRACKS = freeze({
@@ -169,7 +199,7 @@ export function purchaseUpgrade(profile, track) {
 // All aircraft use their own base values, with the same technology multipliers.
 // The definition parameter supports new airframes without adding aircraft-specific upgrade logic.
 export function effectiveAircraft(aircraftId, profile, loadout, definition = aircraftById(aircraftId)) {
-  const p = normalizeWorkshop(profile), b = definition.base, r = definition.real;
+  const p = normalizeWorkshop(profile), b = definition.base, r = massProfile(definition);
   // Hardpoints remain only as a parser for old saves and source-asset references.
   // Gameplay always uses the clean airframe; legacy loadouts cannot change it.
   const summary = { payloadKg: 0, takeoffKg: r.emptyKg + r.internalFuelKg, drag: 0, moment: 0, air: 1, sea: 1, fuelKg: 0, warning: '' }, l = p.levels;

@@ -24,6 +24,8 @@ GAME_FILES = frozenset({
     "aircraft-systems.js", "aircraft-stores.js", "hangar-workshop.js", "docs/aircraft-systems.md", "docs/combat-economy.md", "docs/campaign.md", "docs/naval-systems.md", "docs/sortie-flow.md",
     "aircraft.js", "fa18.js", "assets/models/fa18c.metadata.json", "assets/models/f18-source/F-A-18C-rebuilt-v2.blend",
     "assets/models/f18-source/F-A-18C-flight.blend", "assets/models/k7.glb",
+    "assets/models/j20.glb","assets/models/j35.glb","assets/models/f35.glb","assets/models/f22.glb",
+    "assets/hangar/fa18c.png","assets/hangar/j16.png","assets/hangar/j20.png","assets/hangar/j35.png","assets/hangar/f35.png","assets/hangar/f22.png",
     "imported-airframe.js", "j16.js", "assets/models/j16.metadata.json",
     "missile-models.js", "assets/models/missiles/missiles-game.metadata.json", "assets/models/j16-source/J-16.blend", "assets/models/j16-source/COPYING",
     "naval-assets.js", "assets/models/fujian.metadata.json", "assets/models/enterprise.metadata.json",

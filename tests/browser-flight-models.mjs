@@ -17,7 +17,7 @@ try {
     window.requestAnimationFrame = () => 0;
     window.tick = 0;
     Object.defineProperty(performance,'now',{value:()=>window.tick});
-    localStorage.setItem('frostline-settings', JSON.stringify({quality:'high',sound:false,map:'city-coast'}));
+    if (!localStorage.getItem('frostline-settings')) localStorage.setItem('frostline-settings', JSON.stringify({quality:'high',sound:false,map:'city-coast'}));
   });
   await page.route('**/app.js',route=>route.fulfill({contentType:'text/javascript',
     body:source+'\nwindow.checkModels={world,baseScene,sim,frame,start,base};'}));
@@ -37,10 +37,10 @@ try {
       painted:props.filter(t=>t.children.some(o=>o.material.map?.image?.width===2048)).length };
   });
   assert.equal(report.loaded,true);
-  assert.ok(report.maps>=6);
+  assert.ok(report.maps>=10);
   assert.equal(report.painted,11);
   console.log('PASS embedded surface textures on aircraft and all 11 props');
-  for(const vehicle of ['aircraft','j16']) {
+  for(const vehicle of ['aircraft','j16','j20','j35','f35','f22']) {
     await page.click('[data-vehicle="'+vehicle+'"]');
     for(const parked of [true,false]){
       const result = await page.evaluate(async parked=>{
@@ -56,20 +56,60 @@ try {
           world.enemies.get(a.id)?.traverse(o=>{if (o.userData.modelId==='k7') imported=true;});
           return imported;
         });
-        return {id:jet.userData.modelId, crew, gear:jet.userData.gear.map(o=>o.visible),
+        let bottom=1;
+        if (!parked) {
+          const v=jet.position.clone();
+          jet.traverseVisible(mesh=>{
+            if(!mesh.isMesh || mesh===jet.userData.exhaust || mesh===jet.userData.exhaustCore) return;
+            const points=mesh.geometry.attributes.position;
+            for(let i=0;i<points.count;i++) {
+              v.fromBufferAttribute(points,i).applyMatrix4(mesh.matrixWorld).project(world.camera);
+              bottom=Math.min(bottom,v.y);
+            }
+          });
+        }
+        const active = Object.values(parked?baseScene.jets:world.playerJets).filter(jet=>jet.visible).length;
+        return {id:jet.userData.modelId, active, bottom, saved:JSON.parse(localStorage.getItem('frostline-settings')).vehicle,
+          player:sim.player.aircraftId, crew, gear:jet.userData.gear.map(o=>o.visible),
           wingmen:wingmen.length,
           error:world.renderer.getContext().getError()};
       },parked);
       assert.equal(result.error,0);
-      assert.equal(result.id,vehicle==='aircraft'?'fa18c':'j16');
+      assert.equal(result.id,vehicle==='aircraft'?'fa18c':vehicle);
+      assert.equal(result.saved,vehicle);
+      assert.equal(result.active,1);
+      assert.ok(result.bottom>-.975,vehicle+' default camera cuts off aircraft at '+result.bottom);
+      if (!parked) assert.equal(result.player,result.id);
       assert.ok(result.gear.length && result.gear.every(on=>on===parked));
       assert.ok(result.crew.length && result.crew.every(on=>on!==parked));
       if (!parked) assert.equal(result.wingmen,3);
       const label = result.id+'-'+(parked?'hangar':'flight');
-      await page.screenshot({path:new URL(label+'.png',out).pathname});
+      await page.screenshot({animations:"disabled",path:new URL(label+'.png',out).pathname});
       console.log('PASS '+label+' crew, gear and scene');
     }
     await page.evaluate(()=>window.checkModels.base());
+  }
+  assert.equal(await page.locator('.flight-card img').evaluateAll(images=>images.filter(image=>image.naturalWidth>0).length),6);
+  await page.click('#fleetNext');
+  await page.waitForFunction(()=>document.querySelector('#fleetCards').scrollLeft>50,null,{polling:100});
+  await page.click('[data-vehicle="burke"]');
+  await page.reload();
+  await page.waitForFunction(()=>!!window.checkModels,null,{polling:100,timeout:90000});
+  await page.click('[data-base="aircraft"]');
+  assert.equal(await page.evaluate(()=>window.checkModels.baseScene.jet.userData.modelId),'f22');
+  console.log('PASS hangar selection persists through ship selection and reload');
+  for (const [width,height,id] of [[390,844,'j35'],[844,390,'f35']]){
+    await page.setViewportSize({width,height});
+    await page.click('[data-vehicle="'+id+'"]');
+    const result=await page.evaluate(()=>{
+      const {baseScene,frame}=window.checkModels;
+      frame(window.tick+=40);
+      const menu=document.getElementById('menu');
+      return {id:baseScene.jet.userData.modelId,overflow:menu.scrollWidth-menu.clientWidth};
+    });
+    assert.equal(result.id,id);
+    assert.ok(result.overflow<=1);
+    console.log('PASS '+width+'x'+height+' aircraft cards and selection');
   }
   assert.deepEqual(errors,[]);
 } finally {

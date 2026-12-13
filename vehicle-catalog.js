@@ -1,7 +1,7 @@
 import { ammoGrade, normalizeEconomy, PLAYER_DAMAGE_SCALE, GUN_MAGAZINE } from './combat-economy.js';
 import {SHIPS,effectiveShip} from './ship-systems.js';
 import { Simulation, DESTROYER } from './simulation.js';
-import { AIRCRAFT, effectiveAircraft, normalizeWorkshop } from './aircraft-systems.js';
+import { AIRCRAFT, FIGHTER_IDS, effectiveAircraft, normalizeWorkshop } from './aircraft-systems.js';
 
 // The player vehicles available in this single-player game. Hostile patrol
 // boats, frigates and carriers are not owned. The two existing destroyer models are now playable.
@@ -33,6 +33,14 @@ export const OWNED_VEHICLES = Object.freeze([
     ]),
     weapons: `${AIRCRAFT.j16.gun} ${j16.maxAmmo} 发 · 空空 ${j16.air} 枚 · 反舰 ${j16.sea} 枚 · 诱饵 ${j16.maxFlares} 组`,
     cardDetail: '双座 / 霹雳-15 / 鹰击-83K',
+  }),
+  ...FIGHTER_IDS.map(id=>{
+    const a=AIRCRAFT[id], stats=effectiveAircraft(id, null);
+    return Object.freeze({id, aircraftId:id, code:a.code, name:a.shortName, english:a.english, base:'机库',
+      type:a.role, role:a.role, description:a.description, location:'北境航空站 · 01 号机库',
+      stats:[['机体强度',String(stats.maxHealth),'HP'],['机炮弹药',String(GUN_MAGAZINE.aircraft),'发'],
+        ['空空导弹',String(stats.air),'枚'],['反舰导弹',String(stats.sea),'枚']],
+      weapons:'内置配置 · 局内无限补充',cardDetail:a.role});
   }),
   Object.freeze({
     id: 'destroyer', code: 'D-21', name: '霜卫', english: 'FROSTGUARD', base: '海军基地',

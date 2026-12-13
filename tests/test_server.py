@@ -29,6 +29,13 @@ class DestroyerServingTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNotNone(server.game_path('/' + name))
 
+    def test_six_hangar_cards_and_flight_models_are_served(self):
+        for aircraft in ('fa18c', 'j16', 'j20', 'j35', 'f35', 'f22'):
+            with self.subTest(aircraft=aircraft):
+                for folder, extension in [('models', 'glb'), ('hangar', 'png')]:
+                    url = f'/assets/{folder}/{aircraft}.{extension}'
+                    self.assertTrue(server.game_path(url).is_file())
+
     def test_required_aircraft_metadata_is_served_without_exposing_other_json(self):
         self.assertIsNotNone(server.game_path('/assets/models/fa18c.metadata.json'))
         self.assertIsNotNone(server.game_path('/assets/models/j16.metadata.json'))

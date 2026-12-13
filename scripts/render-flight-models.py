@@ -7,7 +7,8 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT/'assets/models'
-OUTPUT = ROOT/'verification/flight-models'
+cards = os.getenv('HANGAR_CARDS') == '1'
+OUTPUT = ROOT/('assets/hangar' if cards else 'verification/flight-models')
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
 
@@ -45,6 +46,10 @@ def render(which):
     sc.render.resolution_percentage = int(os.getenv('PERCENT','100'))
     sc.render.image_settings.file_format = 'PNG'
     sc.render.filepath = str(OUTPUT/(which+'.png'))
+    if cards:
+        sc.render.resolution_x, sc.render.resolution_y = 432, 186
+        sc.render.film_transparent = True
+        sc.render.image_settings.color_mode='RGBA'
     world = sc.world = bpy.data.worlds.new('Cool ambient')
     world.use_nodes = True
     sky = world.node_tree.nodes['Background']
@@ -74,7 +79,7 @@ def render(which):
     visible = [o for o in sc.objects if o.type=='MESH' and not o.hide_render]
     points = [o.matrix_world @ v.co for o in visible for v in o.data.vertices]
     center = Vector((0,0,0))
-    scale = .47 if props else {'fa18c':1,'j16':1.25,'k7':1.34}[which]
+    scale = .47 if props else {'fa18c':1,'j16':1.25,'k7':1.34,'j20':1.22,'j35':1.03,'f35':.96,'f22':1.08}[which]
     floor_z = min(p.z for p in points)-(.035 if props else 1.52*scale)
     bpy.ops.mesh.primitive_plane_add(size=360, location=(0,0,floor_z))
     mat = bpy.data.materials.new('Matte slate')
@@ -83,6 +88,7 @@ def render(which):
     bsdf.inputs['Base Color'].default_value = (.036,.052,.075,1)
     bsdf.inputs['Roughness'].default_value = .71
     bpy.context.object.data.materials.append(mat)
+    bpy.context.object.hide_render = cards
     def source(name, xyz, colour, lumens, width):
         light(sc,name,center,Vector(xyz)*scale,colour,lumens*scale*scale,width*scale)
     source('Key',(-7, 4, 12),(1,.951,.851),3600,10)
@@ -94,7 +100,11 @@ def render(which):
     sc.camera = cam
     cam.data.type = 'ORTHO'
     direction = Vector({'fa18c':(-.87,1,.525),'j16':(-.98,-.84,.66),
+                        'j20':(-.92,1.05,.793),'j35':(.91,1,.674),
+                        'f22':(-.85,-1,.932),'f35':(-.927,1,.71),
                         'k7':(.902,1,.655),'props':(-.42,.66,1.43)}[which]).normalized()
+    if cards:
+        direction=Vector((-1,.34,.64)).normalized()
     q = (-direction).to_track_quat('-Z','Y')
     cam.rotation_euler = q.to_euler()
     # Fit the contours with equal optical margins even for the swept tails.
@@ -106,9 +116,9 @@ def render(which):
         center += axis*((lo+hi)*.5)
         sizes.append(hi-lo)
     cam.location = center+direction*55
-    cam.data.ortho_scale = 1.15*max(sizes[0],sizes[1]*sc.render.resolution_x/sc.render.resolution_y)
+    cam.data.ortho_scale = (1.035 if cards else 1.15)*max(sizes[0],sizes[1]*sc.render.resolution_x/sc.render.resolution_y)
     bpy.ops.render.render(write_still=True)
 
 
-for name in os.getenv('MODELS','fa18c,j16,k7,props').split(','):
+for name in os.getenv('MODELS','fa18c,j16,j20,j35,f35,f22' if cards else 'fa18c,j16,k7,props,j20,j35,f35,f22').split(','):
     render(name)

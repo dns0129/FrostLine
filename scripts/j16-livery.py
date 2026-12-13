@@ -1,8 +1,8 @@
 """Repaint the GPL FGUK Su-27 PLAAF livery into a J-16 grey scheme.
 
-Keeps the source panel lines, stencils, cockpit/engine detail and PLAAF
-stars; removes the Su-27 bort numbers, unit badges and tail stripes, then
-paints a new five-digit number where the old fin numbers were.
+Keeps the source panel lines, stencils and cockpit/engine detail. Removes
+the old numbers, insignia, unit badges and tail stripes before painting the
+new fin numbers. Blender adds independent outward-facing markings.
 
 Run with system Python 3 (needs numpy, scipy, Pillow):
     python3 scripts/j16-livery.py
@@ -19,6 +19,9 @@ NUMBER = '70316'               # generic five-digit PLAAF style number
 J16_GREY = np.array([104, 112, 121], float)   # sRGB, medium blue-grey
 DIGIT_COLOR = (38, 42, 48)
 FONT = '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf'
+
+if not Path(FONT).exists():
+    FONT = '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'
 
 img = np.array(Image.open(SRC).convert('RGB')).astype(float)
 rgb = img.copy()
@@ -43,6 +46,12 @@ for b in [(1550, 410, 1606, 464), (420, 1836, 474, 1890)]:
 # blue/yellow unit stripes on the tail
 for b in [(1736, 945, 1837, 1093), (1901, 945, 2002, 1093)]:
     box(*b, (sat > 0.25))
+# The original atlas shares both wing undersides and part of the old
+# insignia gets erased by the orange background filter. Leave clean paint
+# for the separate, correctly handed vector markings in build-j16.py.
+for b in [(1484,392,1562,535), (468,1763,544,1908), (450,1245,607,1360),
+          (1650,1245,1802,1360), (541,699,688,807)]:
+    box(*b, (sat > .12) & (rgb[...,0] > rgb[...,2]+10) & ~((rgb[...,0]>243)&(rgb[...,1]>120)&(rgb[...,1]<161)))
 erase = ndimage.binary_dilation(erase, iterations=2)
 number_boxes = {'fin_a': (1593, 454, 1631, 538, blue), 'fin_b': (395, 1759, 433, 1843, blue)}
 old_number_masks = {k: blue[y0:y1, x0:x1].copy() for k, (x0, y0, x1, y1, _) in number_boxes.items()}

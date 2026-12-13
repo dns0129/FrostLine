@@ -394,6 +394,8 @@ sc.collection.objects.link(cam); sc.camera = cam
 cam.location = (16, -22, 9); cam.rotation_euler = (math.radians(70), 0, math.radians(36))
 from airframe_finish import finish
 finish('j16', root)
+from roundels import j16_markings
+j16_markings(hull, C_AIR, root)
 # Export a true tangent-space normal map. A Blender Bump linked to the
 # livery would otherwise be serialized as if the paint RGB were normals.
 import numpy as np

@@ -173,3 +173,30 @@ body[data-ship="burke"] #menu .base-dossier h1{font-size:clamp(24px,2.3vw,34px);
 .hangar-armory .weapon-shop-action{grid-column:2;grid-row:1/5;align-self:center;min-width:110px;margin:0}
 .combat-economy button:disabled{opacity:.75;cursor:default}
 @media(max-width:600px) and (orientation:portrait){.weapon-shop-card{padding:14px}.weapon-shop-card>strong{font-size:14px}.hangar-armory .weapon-shop-card{grid-template-columns:1fr}.hangar-armory .weapon-shop-action{grid-column:1;grid-row:auto;min-width:0;margin-top:6px}.ammo-grade-grid .weapon-shop-action{min-height:42px}}
+
+/* Six rendered airframe cards fit one row at common desktop widths. */
+#menu .fleet-paging{display:flex;gap:5px}
+#menu .fleet-paging button{display:grid;place-items:center;width:29px;height:22px;border:1px solid #87938f66;color:#ded6be;font:18px/1 sans-serif;background:#283438}
+#menu .fleet-paging button:disabled{opacity:.38;cursor:default}
+#menu .fleet-paging button:hover:not(:disabled){border-color:#c8a878;color:#f2ce9a}
+#menu .fleet-cards{scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+#menu .vehicle-card{scroll-snap-align:start}
+#menu .flight-card .flight-art{position:absolute;top:2px;right:5%;width:66%;height:58%;object-fit:contain;pointer-events:none;filter:drop-shadow(1px 4px 4px #0006);transition:transform .18s ease}
+#menu .flight-card:hover .flight-art{transform:translateY(-2px)}
+#menu .flight-card .vehicle-card-status{position:absolute;left:10px;top:10px;font-size:8px;gap:4px}
+#menu .flight-card .vehicle-card-name{position:absolute;left:12px;bottom:9px;margin:0;line-height:1.12}
+#menu .flight-card .vehicle-card-name strong{font-size:15px;letter-spacing:1px;margin-left:4px}
+#menu .flight-card .vehicle-card-name small{margin-top:4px}
+@media(min-width:1101px){
+ #menu .flight-card{flex:0 0 calc((100% - 60px)/6)}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #menu .fleet-heading>span:first-child small{display:none}
+ #menu .fleet-heading{gap:7px}
+ #menu .fleet-record{font-size:0;gap:0}
+ #menu .flight-card .vehicle-card-name{bottom:11px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #menu .flight-card .vehicle-card-name{bottom:6px}
+ #menu .flight-card .vehicle-card-name strong{font-size:13px}
+}
