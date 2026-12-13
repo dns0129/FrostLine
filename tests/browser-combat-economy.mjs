@@ -15,7 +15,7 @@ const button=(p,root,kind,tier)=>p.locator(`${root} button[data-weapon-kind="${k
 async function open(viewport,touch=false){
  const context=await browser.newContext({viewport,hasTouch:touch,serviceWorkers:'block'});
  await context.addInitScript(()=>{window.__now=0;window.requestAnimationFrame=()=>0;Object.defineProperty(performance,'now',{value:()=>window.__now});
-  if(!localStorage.getItem('frostline-settings'))localStorage.setItem('frostline-settings',JSON.stringify({quality:'low',sound:false,map:'city-bay',difficulty:'normal'}));
+  if(!localStorage.getItem('frostline-settings'))localStorage.setItem('frostline-settings',JSON.stringify({quality:'low',sound:false,map:'city-coast',difficulty:'normal'}));
   if(!localStorage.getItem('frostline-workshop-v1'))localStorage.setItem('frostline-workshop-v1',JSON.stringify({version:2,silver:1800,gold:200,xp:399,levels:{engine:1}}));});
  await context.route('**/app.js',route=>route.fulfill({contentType:'text/javascript',body:source+'\nwindow.__shopQA={sim,world,baseScene,start,base,result,frame,readouts,sortie,input};'}));
  const p=await context.newPage();p.on('pageerror',e=>errors.push(String(e)));p.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`);});

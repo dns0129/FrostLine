@@ -1,75 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ISLANDS, terrainHeight, islandHeight, noise2 } from '../world-math.js';
+import { MAPS } from '../maps.js';
+import { EXTENT, SIZE, STEP, groundAt, heightField, noise2 } from '../world-math.js';
+import { seaIceField } from '../sea-ice.js';
+import { tacticalChart } from '../sortie-flow.js';
+import { missionBriefing } from '../mission-briefing.js';
 
-test('terrain samples are finite, deterministic, and share the rendering heightfield', () => {
-  for (let index = 0; index < 1800; index++) {
-    const x = Math.sin(index * 27.31) * 22000, z = Math.cos(index * 91.17) * 31000;
-    const first = terrainHeight(x, z);
-    assert.ok(Number.isFinite(first));
-    assert.equal(first, terrainHeight(x, z));
-    assert.equal(first, Math.max(-32, ...ISLANDS.map(island => islandHeight(island, x, z))));
-    const noise = noise2(x * .01, z * .01);
-    assert.ok(noise >= 0 && noise <= 1);
-  }
-});
-
-test('each island contains land, sea, and continuous sea-level crossings', () => {
-  for (const island of ISLANDS) {
-    let land = 0, sea = 0, crossings = 0, peak = -Infinity;
-    for (let bearing = 0; bearing < 32; bearing++) {
-      const angle = bearing / 32 * Math.PI * 2;
-      let last = islandHeight(island, island.x, island.z), previousRadius = 0;
-      for (let step = 1; step <= 60; step++) {
-        const radius = step / 60 * island.radius * 1.04;
-        const sample = distance => islandHeight(island, island.x + Math.cos(angle) * distance, island.z + Math.sin(angle) * distance);
-        const value = sample(radius);
-        assert.ok(Number.isFinite(value)); peak = Math.max(peak, value);
-        if (value > 0) land++; else sea++;
-        if ((last > 0) !== (value > 0)) {
-          let a = previousRadius, b = radius;
-          for (let iteration = 0; iteration < 24; iteration++) {
-            const mid = (a + b) / 2;
-            if ((sample(a) > 0) === (sample(mid) > 0)) a = mid; else b = mid;
-          }
-          assert.ok(Math.abs(sample((a + b) / 2)) < .01, 'shoreline must cross zero without a height step');
-          crossings++;
-        }
-        last = value; previousRadius = radius;
-      }
+for (const map of MAPS) {
+  test(map.id + ' has bounded continuous relief and a continuous return to the seabed', () => {
+    const h = heightField(map);
+    assert.equal(h.length, SIZE*SIZE);
+    for (let i = 0; i < SIZE; i++) {
+      assert.equal(h[i], -32);
+      assert.equal(h[i*SIZE], -32);
+      assert.equal(h[h.length-1-i], -32);
+      assert.equal(h[h.length-1-i*SIZE], -32);
     }
-    assert.ok(land > 0 && sea > 0 && crossings >= 16, `island ${island.seed} must have a complete coastline`);
-    assert.ok(peak > island.height * .25, `island ${island.seed} must retain a substantial mountain`);
-  }
-});
-
-test('island height joins the surrounding seabed continuously before its bounds', () => {
-  for (const island of ISLANDS) for (let bearing = 0; bearing < 64; bearing++) {
-    const angle = bearing / 64 * Math.PI * 2;
-    for (const radius of [1.024999, 1.025, 1.025001, 1.04]) {
-      const value = islandHeight(island, island.x + Math.cos(angle) * island.radius * radius, island.z + Math.sin(angle) * island.radius * radius);
-      assert.equal(value, -32);
+    let land=0, sea=0, high=0;
+    for (let i=0;i<5400;i++) {
+      const x=Math.sin(i*27.31)*EXTENT, z=Math.cos(i*91.17)*EXTENT;
+      const value=groundAt(map,x,z);
+      assert.ok(value>=-32.001 && value<4000);
+      assert.equal(groundAt(map,x,z), value);
+      const n=noise2(x*.01,z*.01);
+      assert.ok(n>=0 && n<=1);
+      for (const [dx,dz] of [[.01,0],[0,.01]]) assert.ok(Math.abs(value-groundAt(map,x+dx,z+dz))<.25);
+      if (value>0) land++;
+      if (value<0) sea++;
+      high=Math.max(value,high);
     }
-  }
-});
+    assert.ok(land>1600 && sea>90);
+    assert.ok(high > (map.seaIce ? 2000 : 850));
+  });
 
-test('the initial approach corridor stays clear of terrain on both flanks', () => {
-  // Initial flight travels from z=4000 toward -Z between the two near massifs.
-  // This is intentionally a corridor check, not a promise that the whole world
-  // or the northern island chain can be flown through at sea level.
-  for (let z = 4200; z >= -10800; z -= 150) for (let x = -900; x <= 900; x += 150) {
-    assert.ok(terrainHeight(x, z) <= 0, `approach obstructed at ${x}, ${z}`);
-  }
-});
-
-test('small movements do not encounter a discontinuous terrain step', () => {
-  for (const island of ISLANDS) for (let index = 0; index < 140; index++) {
-    const x = island.x + Math.sin(index * 9.73) * island.radius;
-    const z = island.z + Math.cos(index * 4.71) * island.radius;
-    const centre = islandHeight(island, x, z), epsilon = .01;
-    for (const [dx, dz] of [[epsilon, 0], [-epsilon, 0], [0, epsilon], [0, -epsilon]]) {
-      assert.ok(Math.abs(centre - islandHeight(island, x + dx, z + dz)) < .25,
-        'centimetre movement must not encounter an abrupt height jump');
+  test(map.id + ' crosses zero continuously at the waterline', () => {
+    const h = heightField(map);
+    let crossings=0;
+    for (let j=20;j<SIZE-20;j+=10) for (let i=1;i<SIZE-1;i++) {
+      const a=h[j*SIZE+i], b=h[j*SIZE+i+1];
+      if ((a<0)===(b<0)) continue;
+      crossings++;
+      const x = (i+a/(a-b))*STEP-EXTENT, z=j*STEP-EXTENT;
+      assert.ok(Math.abs(groundAt(map,x,z)) < .001);
     }
-  }
+    assert.ok(crossings > 120);
+  });
+
+  test(map.id + ' chart uses the correct air start and metre-based contours', () => {
+    const briefing = missionBriefing({ mode:'intercept', map:map.id });
+    assert.deepEqual(briefing.spawn,map.airSpawn);
+    const chart=tacticalChart(briefing);
+    assert.ok(chart.includes('data-altitude="0"') && chart.includes('data-altitude="500"'));
+    assert.ok(chart.includes('translate('+(500+map.airSpawn[0]*.042)+','+(320+map.airSpawn[2]*.033)+')'));
+    assert.doesNotMatch(chart,/NaN|Infinity/);
+  });
+}
+
+test('only snow has drifting ice, concentrated around the western arm', () => {
+  const [snow, ...clear]=MAPS;
+  assert.ok(seaIceField(snow.seaIce,-8000,-3200)[0]>.85);
+  assert.ok(seaIceField(snow.seaIce,0,0)[0]<.1);
+  for (const other of clear) assert.deepEqual(seaIceField(other.seaIce,0,0),[0,0,0]);
 });

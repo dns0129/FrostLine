@@ -8,7 +8,7 @@ import { sampleFleetRoute } from '../ambient-fleet.js';
 test('each campaign briefing reflects its actual limits, objectives, waves and chapter geography', () => {
   let progress = normalizeCampaignProgress(null);
   for (const level of CAMPAIGN_LEVELS) {
-    const b = missionBriefing({ mode: 'campaign', chapter: level.id, map: 'city-bay', progress });
+    const b = missionBriefing({ mode: 'campaign', chapter: level.id, map: 'city-coast', progress });
     assert.equal(b.map.id, level.mapId);
     assert.deepEqual(b.spawn, level.spawn);
     assert.equal(b.description, level.briefing);
@@ -44,9 +44,9 @@ test('quick and training tasks describe real target totals, saved maps and selec
   for (const vehicle of ['aircraft', 'j16', 'destroyer', 'burke', 'type052d']) {
     const ship = ['destroyer', 'burke', 'type052d'].includes(vehicle);
     for (const category of ['quick', 'training']) for (const choice of missionChoices(category, vehicle)) {
-      const b = missionBriefing({ mode: choice.id, vehicle, map: 'nile-red-sea' });
+      const b = missionBriefing({ mode: choice.id, vehicle, map: 'desert' });
       assert.equal(b.title, choice.title);
-      assert.equal(b.map.id, 'nile-red-sea');
+      assert.equal(b.map.id, 'desert');
       assert.equal(b.ship, ship);
       assert.ok(b.objectives.length >= 2);
     }

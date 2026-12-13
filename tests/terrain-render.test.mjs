@@ -79,9 +79,9 @@ for (const quality of ['low', 'high']) {
         `${quality}: ${inventory.drawCalls} draw calls exceeds ${DRAW_BUDGET}`);
       assert.equal(stats.triangles, inventory.triangles, 'reported budget must match actual submitted geometry, including instances');
       assert.equal(stats.drawCalls, inventory.drawCalls, 'reported draws must match actual mesh commands');
-      assert.equal(stats.rockInstances, inventory.instanceCount);
-      assert.ok(Number.isSafeInteger(stats.maxPebbles) && stats.maxPebbles >= 0);
-      assert.ok(inventory.instanceCount <= stats.maxPebbles, 'shore detail must have a finite instance quota');
+      assert.equal(stats.sceneryInstances, inventory.instanceCount);
+      assert.ok(Number.isSafeInteger(stats.terrainBudget) && stats.terrainBudget >= 0);
+      assert.ok(inventory.instanceCount <= (quality === 'low' ? 2100 : 5200), 'fir forest has a finite instance quota');
     } finally {
       group.userData.dispose();
     }
@@ -134,7 +134,7 @@ for (const quality of ['low', 'high']) {
     }
   });
 
-  test(`${quality} coast animation does not grow the island graph, resources or instances`, () => {
+  test(`${quality} updates do not grow the landscape graph, resources or instances`, () => {
     const group = makeTerrain(quality);
     try {
       const before = renderInventory(group);

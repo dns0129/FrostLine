@@ -84,7 +84,7 @@ for (const map of MAPS) for (const requestedVehicle of OWNED_VEHICLES) for (cons
 test('city buildings stop the visible cannon sight ray at their actual roof and facade', () => {
   const previous = getActiveMap();
   try {
-    const map = setActiveMap('city-bay');
+    const map = setActiveMap('city-coast');
     const building = map.structures.find(structure => structure.kind === 'building');
     const top = building.y + building.height;
     const player = { pos: new THREE.Vector3(0, .5, 4000), heading: 0 };

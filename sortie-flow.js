@@ -1,7 +1,7 @@
 import { CAMPAIGN_LEVELS, CAMPAIGN_TITLE, CAMPAIGN_SYNOPSIS, campaignUnlocked, recommendedCampaignLevel } from './campaign.js';
 import { MAPS, DEFAULT_MAP_ID, getMap } from './maps.js';
 import { BRIEFING_PAGES, SORTIE_MODES, missionChoices, missionBriefing } from './mission-briefing.js';
-import { icebergFrame, icebergRadius } from './world-math.js';
+import { groundAt } from './world-math.js';
 
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = value => String(value).padStart(2, '0');
@@ -9,32 +9,55 @@ const plane = 'm0-18 4 13 14 7v4l-14-4-2 12h-4l-2-12-14 4v-4l14-7Z';
 const ship = 'm-17-5 34 0-6 13h-22Z M-8-5v-9h16v9 M0-14v-12m-7 5h14';
 let chartId = 0;
 
-// The chart uses the selected map's island coordinates. Hostile markers are
-// schematic estimates, never a claim to reveal live enemy positions.
+// Extract contour lines from the same terrain samples as flight. Deployment
+// charts are static for each map, so paging a briefing reuses the SVG paths.
+const reliefCharts = new WeakMap();
+function chartTerrain(area) {
+  if (reliefCharts.has(area)) return reliefCharts.get(area);
+  const step = 8, width = 1000 / step + 1, height = Math.ceil(650 / step) + 1;
+  const values = Array.from({ length: height }, (_, j) => Array.from({ length: width },
+    (_, i) => groundAt(area, (i*step - 500)/.042, (j*step - 320)/.033)));
+  let svg = '';
+  for (const level of [0, 200, 500, 900, 1500, 2100]) {
+    let lines = '', bands = '';
+    for (let j = 0; j < height-1; j++) {
+      let start = -1;
+      for (let i = 0; i < width-1; i++) {
+        const corners = [values[j][i], values[j][i+1], values[j+1][i+1], values[j+1][i]];
+        const x = i*step, y = j*step;
+        if (corners[0] >= level && start === -1) start = x;
+        if (start !== -1 && (corners[0] < level || i === width-2)) {
+          bands += `M${start} ${y}H${x}`;
+          start = -1;
+        }
+        if (Math.min(...corners) >= level || Math.max(...corners) < level) continue;
+        const points = [[x,y],[x+step,y],[x+step,y+step],[x,y+step]];
+        let move = true;
+        for (let k=0;k<4;k++) {
+          const next = (k+1)%4, a = corners[k], b = corners[next];
+          if ((a >= level) === (b >= level)) continue;
+          const t = (level-a)/(b-a);
+          lines += (move ? 'M' : 'L') + points[k].map((v,d) => Math.round(v+(points[next][d]-v)*t)).join(' ');
+          move = !move;
+        }
+      }
+    }
+    if (bands) svg += `<path d="${bands}" class="tactical-land" stroke-width="${step}"/>`;
+    if (lines) svg += `<path d="${lines}" class="tactical-contour" data-altitude="${level}"/>`;
+  }
+  if (area.city) {
+    const piers = area.structures.filter(b => b.kind === 'quay');
+    for (const b of piers) svg += `<rect fill="#b9c5bb" x="${500+(b.x-b.width/2)*.042}" y="${320+(b.z-b.depth/2)*.033}" width="${b.width*.042}" height="${b.depth*.033}"/>`;
+  }
+  reliefCharts.set(area, svg);
+  return svg;
+}
+
+// Hostile markers are schematic estimates.
 export function tacticalChart(briefing, route = false) {
   const id = `sortie-chart-${++chartId}`, area = briefing.map;
   const project = (x, z) => [500 + x * .042, 320 + z * .033];
-  let land = '';
-  for (const island of area.islands.filter(i => !i.distant)) {
-    const [cx, cy] = project(island.x, island.z);
-    for (const scale of [1, .8, .58, .36]) {
-      const points = Array.from({ length: 65 }, (_, i) => {
-        const a = i / 64 * Math.PI * 2, r = 1 + Math.sin(a * 3 + island.seed) * .13 + Math.cos(a * 5 - island.seed) * .08;
-        return `${i ? 'L' : 'M'}${(cx + Math.cos(a) * island.radius * .042 * r * scale).toFixed(1)},${(cy + Math.sin(a) * island.radius * .033 * r * scale).toFixed(1)}`;
-      }).join(' ');
-      land += `<path d="${points}Z" class="${scale === 1 ? 'tactical-land' : 'tactical-contour'}"/>`;
-    }
-  }
-  // Solid icebergs are navigation hazards; larger ones use their true outline.
-  for (const berg of (area.icebergs ?? []).filter(b => b.radius >= 60)) {
-    const frame = icebergFrame(berg);
-    const points = Array.from({ length: 16 }, (_, i) => {
-      const a = i / 16 * Math.PI * 2, r = icebergRadius(berg, a), u = Math.cos(a) * r * frame.stretch, v = Math.sin(a) * r;
-      const [x, y] = project(berg.x + u * frame.cos - v * frame.sin, berg.z + u * frame.sin + v * frame.cos);
-      return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ');
-    land += `<path d="${points}Z" class="tactical-ice"/>`;
-  }
+  const land = chartTerrain(area);
   const marker = (x, y, type, label, className = 'allied', labelY = 39) => `<g class="tactical-marker ${className}" transform="translate(${x},${y})"><path d="${type === 'ship' ? ship : plane}"/><text y="${labelY}" text-anchor="middle">${escapeHTML(label)}</text></g>`;
   let markers;
   if (route) {
@@ -131,7 +154,16 @@ export class SortieFlow {
         const completed = c.progress?.completed?.[choice.id], locked = this.category === 'campaign' && !campaignUnlocked(c.progress, choice.id);
         return `<button data-mission="${choice.id}" aria-pressed="${choice.id === this.selection}" class="sortie-mission ${locked ? 'locked' : ''}"><span>${n(i + 1)}</span><span><strong>${choice.title}</strong><small>${choice.subtitle}</small></span><em>${completed ? '已完成' : locked ? '未解锁' : '可出击'}</em></button>`;
       }).join('')}</div>`;
-      content = `<div class="mission-selection ${this.category === 'campaign' ? 'campaign-selection' : ''}"><div class="selection-map">${tacticalChart(b, this.category === 'campaign')}<div class="selection-map-copy"><span>${this.category === 'campaign' ? 'STORY CAMPAIGN / 10' : 'THEATRE OF OPERATIONS'}</span><h3>${this.category === 'campaign' ? CAMPAIGN_TITLE : b.map.name}</h3><p>${this.category === 'campaign' ? CAMPAIGN_SYNOPSIS : b.map.description}</p></div></div><aside class="selection-sidebar">${cards}<div class="selection-description"><h3>${b.title}</h3><p>${b.location}</p><p>${b.subtitle}</p><span class="selection-status">${escapeHTML(b.blocked || (this.category === 'campaign' ? `战役进度 ${Object.keys(c.progress.completed).length} / ${CAMPAIGN_LEVELS.length}` : '准备就绪 · 可查看任务简报'))}</span></div></aside></div>${this.category !== 'campaign' ? `<fieldset class="sortie-map-options"><legend>作战区域</legend>${MAPS.map(area => `<button data-sortie-map="${area.id}" aria-pressed="${area.id === c.map}">${area.name}</button>`).join('')}</fieldset>` : '<p class="flow-caption">十关使用十张指定地图，难度逐关提升。未解锁章节可阅读简报；每次通关均发银币，整备后继续下一关。</p>'}`;
+      const campaign = this.category === 'campaign';
+      const mapOptions = campaign ? '' : `<fieldset class="sortie-map-options"><legend>作战区域</legend>${MAPS.map(area => `<button data-sortie-map="${area.id}" aria-pressed="${area.id === c.map}">${area.name}</button>`).join('')}</fieldset>`;
+      const preview = campaign ? tacticalChart(b, true) : `<img class="theatre-view" src="./assets/${b.map.id}.jpg" alt="${b.map.name}空中实景">`;
+      content = `${mapOptions}<div class="mission-selection ${campaign ? 'campaign-selection' : ''}">
+        <div class="selection-map">${preview}<div class="selection-map-copy">
+          <span>${campaign ? 'STORY CAMPAIGN / 10' : b.map.englishName}</span><h3>${campaign ? CAMPAIGN_TITLE : b.map.name}</h3>
+          <p>${campaign ? CAMPAIGN_SYNOPSIS : b.map.description}</p></div></div>
+        <aside class="selection-sidebar">${cards}<div class="selection-description"><h3>${b.title}</h3><p>${b.location}</p><p>${b.subtitle}</p>
+          <span class="selection-status">${escapeHTML(b.blocked || (campaign ? `战役进度 ${Object.keys(c.progress.completed).length} / ${CAMPAIGN_LEVELS.length}` : '准备就绪 · 可查看任务简报'))}</span>
+        </div></aside></div>${campaign ? '<p class="flow-caption">十关横跨雪域、沙漠和城市海岸线。未解锁章节可阅读简报，每次通关均发银币。</p>' : ''}`;
     } else {
       title = this.page === 0 ? b.title : this.page === 1 ? '剧本细节' : this.page === 2 ? '部署情况' : '确认作战目标'; eyebrow = this.page === 0 ? b.code : `${b.title} / ${BRIEFING_PAGES[this.page]}`;
       if (this.page === 0) content = `<div class="briefing-hero ${b.ship ? 'naval-hero' : ''}"><div class="briefing-hero-copy"><p class="hero-location">${escapeHTML(b.location)}</p><p class="hero-story">${escapeHTML(b.story)}</p><dl class="briefing-metrics"><div><dt>任务类型</dt><dd>${escapeHTML(b.subtitle)}</dd></div><div><dt>任务时限</dt><dd>${b.time}</dd></div><div><dt>推荐载具</dt><dd>${b.recommended}</dd></div>${b.rewardPoints ? `<div><dt>通关银币</dt><dd>+${b.rewardPoints} 点</dd></div>` : ''}</dl>${b.radio ? `<blockquote>${escapeHTML(b.radio)}</blockquote>` : ''}</div><div class="hero-art" aria-hidden="true"></div></div>`;

@@ -1,255 +1,198 @@
 import * as THREE from './vendor/three.module.js';
-import { islandHeight, noise2 } from './world-math.js';
-import { makeIcebergGeometry, makeIceHaloMaterial } from './icebergs.js';
+import { groundAt, noise2 } from './world-math.js';
+import { SUN_DIRECTION } from './atmosphere.js';
 
-const DEFAULT_COLOURS = { building: '#9caeb1', warehouse: '#b6b1a1', quay: '#a1a59d' };
-
-// Window bays are measured in metres, independently of the instance's scale.
-// Derivative filtering turns distant windows into their average facade colour
-// instead of a shimmering grid. All quality levels share the same buildings.
-function makeFacadeMaterial(quality) {
-  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .77, metalness: .08, envMapIntensity: .32 });
-  material.name = `Harbour masonry and filtered glazing / ${quality}`;
-  material.customProgramCacheKey = () => `frostline-map-facade-${quality}-v1`;
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = `
-      attribute vec4 sceneryDimensions;
-      varying vec3 vFacadePoint;
-      varying vec3 vFacadeNormal;
-      varying vec4 vFacadeDimensions;
-    ` + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vFacadePoint = position * sceneryDimensions.xyz;
-      vFacadeNormal = normal;
-      vFacadeDimensions = sceneryDimensions;
-    `);
-    shader.fragmentShader = `
-      varying vec3 vFacadePoint;
-      varying vec3 vFacadeNormal;
-      varying vec4 vFacadeDimensions;
-      float facadePane(vec2 point, vec2 pitch, vec2 opening) {
-        vec2 cell = abs(fract(point / pitch) - .5) * pitch;
-        vec2 filterWidth = max(fwidth(point), vec2(.025));
-        vec2 edges = 1. - smoothstep(opening * .5 - filterWidth, opening * .5 + filterWidth, cell);
-        float resolved = 1. - smoothstep(.45, 2.5, max(filterWidth.x, filterWidth.y));
-        return mix(opening.x * opening.y / (pitch.x * pitch.y), edges.x * edges.y, resolved);
-      }
-    ` + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float facadeWall = 1. - abs(vFacadeNormal.y);
-      float facadeHeight = vFacadePoint.y + vFacadeDimensions.y * .5;
-      vec2 facadePoint = vec2(abs(vFacadeNormal.z) > .5 ? vFacadePoint.x : vFacadePoint.z, facadeHeight);
-      float isBuilding = 1. - step(.5, vFacadeDimensions.w);
-      float isWarehouse = step(.5, vFacadeDimensions.w) * (1. - step(1.5, vFacadeDimensions.w));
-      float facadeWindows = facadePane(facadePoint, vec2(4.2, 3.6), vec2(2.65, 2.15));
-      float baseStorey = smoothstep(3.2, 4.1, facadeHeight);
-      float roofStorey = 1. - smoothstep(vFacadeDimensions.y - 2.2, vFacadeDimensions.y - .5, facadeHeight);
-      float facadeGlazing = facadeWindows * facadeWall * isBuilding * baseStorey * roofStorey;
-      vec3 glassTint = vec3(.16, .27, .32);
-      ${quality !== 'low' ? `
-        float facadeBay = floor(facadePoint.x / 4.2);
-        float facadeFloor = floor(facadePoint.y / 3.6);
-        float paneVariation = fract(sin(facadeBay * 17.17 + facadeFloor * 41.73) * 437.13);
-        glassTint *= .83 + paneVariation * .32;
-      ` : ''}
-      diffuseColor.rgb = mix(diffuseColor.rgb, glassTint, facadeGlazing * .78);
-      float warehousePanel = facadePane(facadePoint, vec2(7.8, 5.), vec2(7.52, 4.78));
-      diffuseColor.rgb *= 1. - isWarehouse * facadeWall * (1. - warehousePanel) * .21;
-      // A dark recessed plinth and roof surface give even the lowest tier
-      // readable massing without adding per-building draw calls.
-      float facadePlinth = (1. - smoothstep(.25, 1.15, facadeHeight)) * facadeWall;
-      diffuseColor.rgb *= 1. - facadePlinth * .22;
-      diffuseColor.rgb *= mix(1., .76, step(.5, vFacadeNormal.y));
-      ${quality === 'ultra' ? `
-        float sill = facadePane(facadePoint + vec2(0., .15), vec2(4.2, 3.6), vec2(2.85, 2.36));
-        diffuseColor.rgb *= 1. - max(0., sill - facadeWindows) * facadeWall * isBuilding * .13;
-      ` : ''}
-    `);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, ${quality === 'low' ? '.48' : '.32'}, facadeGlazing);
-    `);
-  };
-  return material;
-}
-
-function meshForBoxes(entries, material, name, facade = false) {
-  if (!entries.length) return null;
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  if (facade) geometry.setAttribute('sceneryDimensions', new THREE.InstancedBufferAttribute(new Float32Array(entries.flatMap(e => [e.width, e.height, e.depth, e.kind === 'quay' ? 2 : e.kind === 'warehouse' ? 1 : 0])), 4));
-  const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
+// One instance buffer per material, with all distances in metres.
+function instances(name, geometry, material, sites) {
+  const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
+  const matrix = new THREE.Matrix4(), color = new THREE.Color();
   mesh.name = name;
-  mesh.userData.structureIds = entries.map(e => e.id);
-  const dummy = new THREE.Object3D(), colour = new THREE.Color();
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    dummy.position.set(e.x, e.y + e.height * .5, e.z);
-    dummy.rotation.set(0, e.rotation, 0);
-    dummy.scale.set(e.width, e.height, e.depth);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-    colour.set(e.color ?? DEFAULT_COLOURS[e.kind] ?? DEFAULT_COLOURS.building);
-    mesh.setColorAt(i, colour);
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.computeBoundingBox();
-  mesh.computeBoundingSphere();
+  sites.forEach(({ x,y,z,width,height,depth,color: tint,rotation = 0 }, i) => {
+    matrix.makeRotationY(rotation).scale(new THREE.Vector3(width,height,depth));
+    matrix.setPosition(x, y + height * .5, z);
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, color.set(tint));
+  });
   return mesh;
 }
 
-function addArchitecture(group, map, quality) {
-  const structures = (map.structures ?? []).filter(s => [s.x, s.y, s.z, s.width, s.height, s.depth, s.rotation ?? 0].every(Number.isFinite) && s.width > 0 && s.height > 0 && s.depth > 0);
-  if (!structures.length) return 0;
-  const bodies = [], roofParts = [];
-  const roofColour = new THREE.Color();
-  for (let i = 0; i < structures.length; i++) {
-    const s = structures[i], rotation = s.rotation ?? 0, id = s.id ?? i;
-    const roofHeight = s.kind === 'quay' ? 0 : Math.min(.85, s.height * .12);
-    bodies.push({ ...s, id, rotation, height: s.height - roofHeight });
-    if (!roofHeight) continue;
-    roofColour.set(s.color ?? DEFAULT_COLOURS[s.kind] ?? DEFAULT_COLOURS.building).multiplyScalar(.78);
-    const color = roofColour.getHex(), thickness = Math.min(.58, s.width * .08, s.depth * .08);
-    const cos = Math.cos(rotation), sin = Math.sin(rotation);
-    const part = (x, z, width, depth, height = roofHeight, base = s.height - roofHeight) => roofParts.push({
-      id, kind: s.kind, color, rotation,
-      x: s.x + cos * x + sin * z, z: s.z - sin * x + cos * z,
-      y: s.y + base, width, depth, height,
-    });
-    // Parapets finish exactly at the catalog's roof and footprint. Their roof
-    // recess and equipment remain inside the same collision envelope.
-    part(0, -(s.depth - thickness) * .5, s.width, thickness);
-    part(0, (s.depth - thickness) * .5, s.width, thickness);
-    part(-(s.width - thickness) * .5, 0, thickness, s.depth - thickness * 2);
-    part((s.width - thickness) * .5, 0, thickness, s.depth - thickness * 2);
-    if (s.kind !== 'warehouse' && s.height >= 32) {
-      part(s.width * .12, -s.depth * .1, s.width * .27, s.depth * .25);
-    }
+// Project building silhouettes onto the streets and neighbouring facades.
+// One byte stores the highest shadow at each 4 m sample, in 2 m increments.
+function skyline(structures) {
+  const w = 1024, h = 2048, values = new Uint8Array(w*h);
+  for (const b of structures) {
+    const x = b.x + 6144, z = b.z + 6144;
+    const row = Math.floor((x - b.width/2) / 4), end = Math.ceil((x + b.width/2) / 4);
+    for (let j = Math.floor((z - b.depth/2) / 4); j < Math.ceil((z + b.depth/2) / 4); j++)
+      values.fill(Math.ceil((b.y + b.height) / 2), j*w + row, j*w + end);
   }
-  group.add(meshForBoxes(bodies, makeFacadeMaterial(quality), 'Catalog harbour buildings and quay foundations', true));
-  if (roofParts.length) {
-    const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .86, metalness: .04, envMapIntensity: .16 });
-    material.name = 'Recessed harbour roofs and stone parapets';
-    group.add(meshForBoxes(roofParts, material, 'Layered parapets and rooftop plant'));
+  const fall = 2 * SUN_DIRECTION.y / SUN_DIRECTION.x;
+  for (let j = 1; j < h; j++) for (let i = w-2; i >= 0; i--) {
+    const p = j*w+i;
+    values[p] = Math.max(values[p], Math.round((values[p+1] + values[p+1-w]) * .5 - fall));
   }
-  group.userData.structureIds = structures.map((s, i) => s.id ?? i);
-  return structures.length;
+  const texture = new THREE.DataTexture(values,w,h,THREE.RedFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-function shrubGeometry(quality) {
-  // A single vertex-coloured mesh supplies a short woody stem and three soft
-  // crown lobes. The entire mature shrub fits below the terrain safety margin.
-  const positions = [], normals = [], colours = [];
-  const append = (source, colour) => {
-    const geometry = source.index ? source.toNonIndexed() : source;
-    const p = geometry.attributes.position, n = geometry.attributes.normal;
-    const tint = new THREE.Color(colour);
-    for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i));
-      normals.push(n.getX(i), n.getY(i), n.getZ(i));
-      colours.push(tint.r, tint.g, tint.b);
-    }
-    if (geometry !== source) geometry.dispose();
-    source.dispose();
-  };
-  const stem = new THREE.CylinderGeometry(.075, .12, .85, 5);
-  stem.translate(0, .425, 0); append(stem, '#6e7050');
-  for (const [x, y, z, radius, color] of [[-.27, .91, .05, .61, '#657d43'], [.29, 1.07, -.06, .69, '#799152'], [.01, 1.44, .03, .54, '#899b5a']]) {
-    const crown = new THREE.IcosahedronGeometry(radius, quality === 'low' ? 0 : 1);
-    crown.scale(1.05, .84, .9); crown.translate(x, y, z); append(crown, color);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function addDeltaVegetation(group, map, quality) {
-  const islands = (map.islands ?? []).filter(island => island.shape === 'delta');
-  if (!islands.length) return 0;
-  const candidates = [];
-  for (const island of islands) {
-    // Deterministic stratified sites avoid both clustering and a visible grid.
-    // The same sites and physical size are retained for every quality tier.
-    const count = 20, step = island.radius * 1.7 / count;
-    for (let ix = 0; ix < count; ix++) for (let iz = 0; iz < count; iz++) {
-      const seed = noise2(ix * 7.31 + island.seed, iz * 9.17 + 5);
-      const x = island.x + (ix - count * .5 + .2 + seed * .6) * step;
-      const z = island.z + (iz - count * .5 + .2 + noise2(iz * 4.31, ix * 3.17 + island.seed) * .6) * step;
-      const y = islandHeight(island, x, z);
-      if (!Number.isFinite(y) || y < 1.4 || y > 28) continue;
-      const h = [[-3, 0], [3, 0], [0, -3], [0, 3]].map(([dx, dz]) => islandHeight(island, x + dx, z + dz));
-      if (h.some(value => !Number.isFinite(value) || value < 1) || Math.max(...h, y) - Math.min(...h, y) > .8) continue;
-      // In overlapping land, use the highest true collision-field surface.
-      const ground = Math.max(y, ...(map.islands ?? []).map(other => islandHeight(other, x, z)));
-      if (!Number.isFinite(ground) || Math.abs(ground - y) > .2) continue;
-      candidates.push({ x, y: Math.min(y, ...h) - .09, z, seed });
-    }
-  }
-  candidates.sort((a, b) => a.seed - b.seed);
-  const sites = candidates.slice(0, 120);
-  if (!sites.length) return 0;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#ffffff', roughness: .96, metalness: 0, envMapIntensity: .08 });
-  material.name = 'Nile delta tamarisk and low riparian scrub';
-  const mesh = new THREE.InstancedMesh(shrubGeometry(quality), material, sites.length);
-  mesh.name = 'Grounded Nile delta riparian shrubs';
-  mesh.userData.sites = sites.map(site => ({ x: site.x, y: site.y, z: site.z }));
-  const dummy = new THREE.Object3D(), colour = new THREE.Color();
-  for (let i = 0; i < sites.length; i++) {
-    const site = sites[i], size = .9 + site.seed * .82;
-    dummy.position.set(site.x, site.y, site.z);
-    dummy.rotation.set(0, site.seed * Math.PI * 2, 0);
-    dummy.scale.set(size, size, size);
-    dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
-    colour.setRGB(.85 + site.seed * .15, .9 + site.seed * .1, .82 + site.seed * .14);
-    mesh.setColorAt(i, colour);
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.computeBoundingBox(); mesh.computeBoundingSphere();
-  group.add(mesh);
-  return sites.length;
-}
-
-// All bergs share one lit draw and one wash draw. They are solid collision
-// bodies indexed by world-math; every rendered vertex lies on that surface.
-function addIcebergs(group, map, quality, { iceMaterial, detail } = {}) {
-  const bergs = map.icebergs ?? [];
-  if (!bergs.length || !iceMaterial) return 0;
-  const { geometry, halo } = makeIcebergGeometry(bergs, quality);
-  const mesh = new THREE.Mesh(geometry, iceMaterial);
-  mesh.name = 'Tabular, pinnacle, dome and drydock icebergs';
-  mesh.userData.icebergs = bergs;
-  group.add(mesh);
-  const wash = new THREE.Mesh(halo, makeIceHaloMaterial(detail, map.theme));
-  wash.name = 'Submerged ice foot around icebergs';
-  wash.userData.skipWaterReflection = true;
-  wash.renderOrder = 2;
-  group.add(wash);
-  group.userData.animated.push(wash.material);
-  return bergs.length;
-}
-
-/** Static, deterministic scenery. Terrain owns disposal of the returned tree. */
-export function makeMapScenery(map, quality = 'high', options = {}) {
-  quality = quality === 'low' || quality === 'ultra' ? quality : 'high';
-  const group = new THREE.Group();
-  group.name = `${map.id ?? 'Frostline'} architecture, vegetation and floating ice`;
-  group.userData.animated = [];
-  const structureCount = addArchitecture(group, map, quality);
-  const vegetationCount = addDeltaVegetation(group, map, quality);
-  const icebergCount = addIcebergs(group, map, quality, options);
-  const stats = { triangles: 0, drawCalls: 0, instanceCount: 0, structureCount, vegetationCount, icebergCount };
-  group.traverse(object => {
-    if (!object.isMesh) return;
-    const count = object.isInstancedMesh ? object.count : 1;
-    const indices = object.geometry.index?.count ?? object.geometry.attributes.position.count;
-    stats.triangles += indices / 3 * count;
-    stats.drawCalls += count > 0 ? 1 : 0;
-    if (object.isInstancedMesh) stats.instanceCount += count;
+function architecture(map, shadow) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      shadow: { value: shadow }, sun: { value: SUN_DIRECTION },
+      haze: { value: new THREE.Color(map.theme.fogColor) }, density: { value: map.theme.fogDensity },
+    },
+    vertexShader: `
+      varying vec3 p, tint, n, size, local;
+      void main() {
+        size = vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
+        local = (position+.5)*size;
+        p = (instanceMatrix * vec4(position,1.)).xyz;
+        tint = instanceColor;
+        n = normal;
+        gl_Position = projectionMatrix * (viewMatrix * vec4(p,1.));
+      }`,
+    fragmentShader: `
+      varying vec3 p, tint, n, size, local;
+      uniform sampler2D shadow;
+      uniform vec3 sun, haze;
+      uniform float density;
+      float randomCell(vec2 id) {
+        vec3 h = fract(vec3(id.xyx)*.1031);
+        h += dot(h,h.yzx+33.33);
+        return fract((h.x+h.y)*h.z);
+      }
+      void main() {
+        if(p.y < -.6) discard;
+        vec3 view = normalize(cameraPosition-p);
+        float tower = smoothstep(67.,105.,size.y);
+        vec3 wall = tint;
+        float face = dot(local.xz,abs(n.zx));
+        float span = dot(size.xz,abs(n.zx));
+        vec2 facade = vec2(face/3.2,local.y/3.5);
+        vec2 cell = abs(fract(facade)-.5);
+        float pixels = max(fwidth(facade.x),fwidth(facade.y));
+        float shade = randomCell(floor(facade)+size.xy);
+        if(n.y>.5) {
+          vec2 edge = min(local.xz,size.xz-local.xz);
+          float trim = smoothstep(.48,1.52,min(edge.x,edge.y));
+          float lot = randomCell(floor((p.xz-local.xz)/9.));
+          float seam = smoothstep(.39,.47,abs(fract(local.x/6.)-.5)) * (1.-smoothstep(2.,6.,fwidth(p.x)));
+          vec3 roof = mix(vec3(.084,.102,.117),vec3(.37,.342,.304),lot);
+          if (size.y<56. && lot<.23) roof = vec3(.28,.116,.065);
+          if (size.y<16.) roof = mix(vec3(.12,.175,.21),vec3(.46,.46,.42),lot);
+          if (size.x>120.) roof = vec3(.21,.204,.18);
+          wall = mix(tint,roof*(.86+.22*seam),trim);
+        } else if(size.y > 16. && size.x < 120.) {
+          float glass = (1.-smoothstep(.29+tower*.14,.37+tower*.13,cell.x))
+            * (1.-smoothstep(.23+tower*.13,.31+tower*.13,cell.y));
+          float band = smoothstep(.37,.46,cell.y);
+          vec3 pane = mix(vec3(.023,.042,.057),vec3(.085,.168,.222),tower)*(.6+.78*shade);
+          pane += vec3(.19,.26,.3)*pow(1.-abs(dot(view,n)),3.)*tower;
+          vec3 detail = mix(tint*(1.-.32*band),pane,glass);
+          vec3 average = mix(tint,pane,mix(.46,.74,tower));
+          // Keep broad facade divisions readable after individual windows
+          // shrink below a pixel. Fade the mullions with distance.
+          float bay = abs(fract(face/13.)-.5);
+          average *= 1.-.28*smoothstep(.36,.49,bay)*(1.-smoothstep(.9,3.5,pixels));
+          wall = mix(detail,average,smoothstep(.25,.92,pixels));
+          wall = mix(tint,wall,smoothstep(.7,2.1,min(face,span-face)));
+          wall *= .62+.38*smoothstep(0.,42.,local.y);
+        }
+        vec2 uv = (p.xz+n.xz*6.+6144.) / vec2(4096.,8192.);
+        float light = smoothstep(-6.,6.,p.y+6.-texture2D(shadow,uv).r*510.);
+        vec3 col = wall*(vec3(.22,.31,.43) + 1.35*max(0.,dot(n,sun))*light);
+        float optical = density*distance(p,cameraPosition);
+        gl_FragColor = vec4(mix(col,haze,1.-exp(-optical*(.29+optical))),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
-  group.userData.stats = stats;
-  group.userData.quality = quality;
+  const blocks = instances('Harbour blocks and piers',new THREE.BoxGeometry(),material,map.structures);
+  blocks.userData.structureIds = map.structures.map(b => b.id);
+  return blocks;
+}
+
+function harbor(group, map, quality) {
+  const trees = [];
+  const { x, z, pitch, rows, columns } = map.city;
+  for (let r=0; r<rows; r++) for (let c=0; c<columns; c++) {
+    const park = r>26 && r<32 && c>7 && c<17;
+    const count = park ? 11 : (quality === 'low' ? 1 : 3);
+    for (let k=0;k<count;k++) {
+      const t = noise2(47*r+k,c*39);
+      if (!park && t<.26) continue;
+      const scale = 9+t*12;
+      trees.push({x:x-pitch*c+(park?80*t-40:43),z:z+pitch*r+noise2(k*29+c,r)*84-42,
+        y:map.city.ground-1, width:scale*.83,height:scale,depth:scale*.83,color:t>.56?'#455b32':'#61723e'});
+    }
+  }
+  // Break the tree line at cross streets along the beach promenade.
+  for (let tz = -5710; tz < -300; tz += quality === 'low' ? 23 : 12) {
+    const t = noise2(tz / 21, 7);
+    if (Math.abs((tz + 5860) % 360 - 240) < 14 || t < .16) continue;
+    const tx = -2583 + t * 23;
+    const size = 12 + 11 * t;
+    trees.push({ x: tx, z: tz, y: groundAt(map, tx, tz) - 2, width: size, height: size, depth: size,
+      color: t > .63 ? '#4e693c' : '#728246' });
+  }
+  group.add(instances('Tree-lined avenues',new THREE.OctahedronGeometry(.5),
+    new THREE.MeshStandardMaterial({ roughness:1 }),trees));
+  const shadow = skyline(map.structures);
+  group.userData.shadow = shadow;
+  group.add(architecture(map, shadow));
+  const ornaments = [];
+  function box(x,y,z,width,height,depth,color) { ornaments.push({x,y,z,width,height,depth,color}); }
+  const cargo = ['#ad4f35','#1a5875','#476861','#c5c0ad','#966f40'];
+  for (const [i,b] of map.structures.entries()) {
+    const roof = b.y + b.height;
+    if (b.kind === 'building' && (i%2 === 0 || b.height > 85)) {
+      box(b.x,roof,b.z,b.width*.47,b.height>85 ? 7 : 3,b.depth*.52,'#899498');
+      if (b.height>140) box(b.x,roof+7,b.z,3,b.height>400 ? 65 : 18,3,'#8a9299');
+    }
+    if (b.kind !== 'quay') continue;
+    for (let k=0;k<3;k++) {
+      const x = b.x + b.width*.45 - 100*k;
+      for (const dx of [-11,11]) for (const dz of [-10,10])
+        box(x+dx,roof,b.z+dz+60,3,42,3,'#cc5427');
+      box(x,roof+42,b.z+87,10,5,116,'#e47234');
+      box(x,roof+47,b.z+55,5,22,5,'#c44621');
+      box(x,roof+45,b.z+39,14,7,16,'#e6dac2');
+    }
+    for (let k=0;k<72;k++) box(b.x+b.width*.46-260+k%12*23,roof,b.z-73+Math.floor(k/12)*16,
+      19,5+4*((k*7+i)%3),12,cargo[(k*17+i)%5]);
+  }
+  group.add(instances('Roof plant, cargo stacks and gantry cranes',new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({ roughness: .85 }),ornaments));
+}
+
+// Grouped tree lines and sandstone debris are decorative. The rigid ground
+// and the permanent buildings are identical across graphics budgets.
+function scatter(map, preset) {
+  const pine = map.id === 'snowfield';
+  const sites = [], count = pine ? preset.firCount : preset.rockCount;
+  let seed = 1713;
+  const random = () => ((seed = (Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  for (let i=0; i<4200 && sites.length<count; i++) {
+    const cx = (random()-.5)*14700, cz = (random()-.5)*16600;
+    const center = groundAt(map,cx,cz);
+    if (center<22 || center>(pine?470:310)) continue;
+    for (let j=0; j<94 && sites.length<count; j++) {
+      const x = cx+(random()-.5)*440, z = cz+(random()-.5)*420;
+      const y = groundAt(map,x,z);
+      if (y<18 || y>(pine?530:330) || Math.abs(groundAt(map,x-11,z)-groundAt(map,x+11,z))>16) continue;
+      const size = (pine?17:9)*(1+random());
+      sites.push({x,z,y:y-(pine ? 6 : size*.55),width:size*(pine ? .39 : 1.3),height:size,depth:size*(pine ? .39 : .93),
+        rotation:random()*6.28, color:pine ? (noise2(x/20,z/20)>.53 ? '#263b40':'#48615f') : '#9d6440'});
+    }
+  }
+  const geometry = pine ? new THREE.ConeGeometry(.5,1,4,1,true) : new THREE.DodecahedronGeometry(.5);
+  return instances(pine ? 'Subalpine firs' : 'Sandstone scree',geometry,new THREE.MeshStandardMaterial({ roughness: 1 }),sites);
+}
+export function makeMapScenery(map, preset) {
+  const group = new THREE.Group();
+  if (map.city) harbor(group,map,preset.id);
+  else group.add(scatter(map,preset));
   return group;
 }

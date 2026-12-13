@@ -171,6 +171,7 @@ export class WorldRenderer {
   }
   _applyMapTheme() {
     const theme=this.map.theme;
+    this.ocean.material.uniforms.relief.value=this.terrain.userData.relief;
     this.sky.userData.setTheme(theme);this.ocean.userData.setTheme(theme);this.ocean.userData.setSeaIce?.(this.map.seaIce);
     this.scene.background.set(theme.fogColor);
     this.scene.fog.color.set(theme.fogColor);this.scene.fog.density=theme.fogDensity;
@@ -184,6 +185,7 @@ export class WorldRenderer {
     if(nextQuality!==this.effectiveQuality){
       const oldTerrain=this.terrain;
       this.terrain=makeTerrain(nextQuality,this.mapId);this.scene.add(this.terrain);this.scene.remove(oldTerrain);
+      this.ocean.material.uniforms.relief.value=this.terrain.userData.relief;
       oldTerrain.userData.dispose();this.effectiveQuality=nextQuality;this.refreshReflection=true;
     }
     this.reflection?.setQuality(this.effectiveQuality);

@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { DESTROYER, effectiveShip, isShipVehicle } from './ship-systems.js';
 export { DESTROYER } from './ship-systems.js';
-import { terrainHeight, setActiveMap } from './world-math.js';
+import { terrainHeight, setActiveMap, getActiveMap } from './world-math.js';
 import { createDefaultFleet, updateDefaultFleet } from './ambient-fleet.js';
 import { CAMPAIGN_LEVELS, campaignLevel } from './campaign.js';
 import { aircraftById, STORES, normalizeWorkshop, effectiveAircraft, primaryAirWeapon, airWeaponsFor, antiShipWeaponFor } from './aircraft-systems.js';
@@ -460,6 +460,10 @@ export class Simulation {
           halfLength: 171, halfWidth: 39, collisionTop: 44, vel: new THREE.Vector3(), retreatStart: this.carrier.pos.clone() });
         this._updateCampaignFleet();
       }
+    }
+    if (!level && !isNavalMode(this.mode) && this.vehicle === 'aircraft') {
+      this.player.pos.set(...getActiveMap().airSpawn);
+      this.player.altitude = this.player.pos.y;
     }
     if (isNavalMode(this.mode) && this.vehicle === 'destroyer') this.player.turretPitch = 0.006;
     if (isNavalMode(this.mode) && this.vehicle === 'aircraft') { this.player.pos.y = 450; this.player.altitude = 450; }

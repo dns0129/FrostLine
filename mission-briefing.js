@@ -35,7 +35,7 @@ export function missionBriefing({ mode = 'intercept', chapter = 'dawn', vehicle 
   if (mode === 'campaign' && ship) blocked = `${CAMPAIGN_TITLE}是战机战役，请返回机库选择战机。`;
   const common = { mode, chapter: level?.id, map: area, ship, naval, training, blocked, canLaunch: !blocked,
     location: level?.location || area.subtitle, recommended: level ? '战斗机' : ship ? '驱逐舰' : '战斗机',
-    spawn: level?.spawn || [0, ship ? 18 : naval ? 450 : 1100, 4000],
+    spawn: level?.spawn || (ship || naval ? [0, ship ? 18 : 450, 4000] : area.airSpawn),
     fleet: level?.escortDuration ? sampleFleetRoute('US', 0) : null,
     radius: level?.guardRadius || null,
   };

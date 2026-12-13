@@ -23,7 +23,7 @@ test('three named quality profiles retain compatible settings and strictly bound
   assert.equal(rendererQuality, resolveQuality, 'the renderer must share the quality resolver used by scene budgets');
   assert.deepEqual(Object.keys(QUALITY_PRESETS), ['low', 'high', 'ultra']);
   assert.deepEqual(Object.values(QUALITY_PRESETS).map(p => p.label), ['标清', '高清', '超清']);
-  const monotonic = ['pixelRatioCap', 'reflectionResolution', 'cloudOctaves', 'oceanDetail', 'fleetLodDistance', 'textureAnisotropy', 'terrainSegments', 'distantTerrainSegments', 'maxPebbles', 'rockTextureSamples'];
+  const monotonic = ['pixelRatioCap', 'reflectionResolution', 'cloudOctaves', 'oceanDetail', 'fleetLodDistance', 'textureAnisotropy', 'terrainBudget', 'firCount', 'rockCount'];
   for (const key of monotonic) {
     const values = Object.values(QUALITY_PRESETS).map(p => p[key]);
     assert.ok(values.every(Number.isFinite) && values[0] < values[1] && values[1] < values[2], `${key} needs three distinct finite budgets`);

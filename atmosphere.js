@@ -1,9 +1,10 @@
 import * as THREE from './vendor/three.module.js';
+import { SIZE, STEP } from './world-math.js';
 import { getQualityPreset } from './quality.js';
 import { SEA_ICE_SIZE, fillSeaIceField, seaIceGLSL } from './sea-ice.js';
 
 // One morning sun drives the sky, aircraft lighting and the reflection trail.
-export const SUN_DIRECTION = new THREE.Vector3(-.40, .26, -.88).normalize();
+export const SUN_DIRECTION = new THREE.Vector3(1, .58, -.5).normalize();
 
 const DEFAULT_ATMOSPHERE = Object.freeze({
   skyZenith: [.035, .100, .195], skyHorizon: [.435, .537, .594],
@@ -136,7 +137,7 @@ export function makeSky() {
         // A gently advected, world-space layer keeps weather continuous in the
         // main view, reflection and environment. Octave count follows the tier.
         if (d.y > .015 && cloudCoverage > .001) {
-          vec2 cloudPoint = d.xz / max(.10, d.y) * 1.45 + vec2(time * .0007, time * .0002);
+          vec2 cloudPoint = d.xz / sqrt(d.y*d.y+.0025) * 1.45 + vec2(time * .0007, time * .0002);
           float density = cloudFbm(cloudPoint, cloudOctaves);
           float threshold = mix(.92, .36, cloudCoverage);
           float cloud = smoothstep(threshold, threshold + .17, density)
@@ -239,7 +240,7 @@ export function makeOcean() {
   seaIceMap.wrapS = seaIceMap.wrapT = THREE.ClampToEdgeWrapping;
   seaIceMap.generateMipmaps = false;
   seaIceMap.needsUpdate = true;
-  const geometry = new THREE.PlaneGeometry(150000, 150000, 1, 1);
+  const geometry = new THREE.PlaneGeometry(150000, 150000, 48, 48);
   geometry.rotateX(-Math.PI / 2);
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -252,6 +253,7 @@ export function makeOcean() {
       highQuality: { value: 1 },
       waveNormalMap: { value: waveNormalMap },
       seaIceMap: { value: seaIceMap },
+      relief: { value: null },
       seaIceStrength: { value: 0 },
       seaIceExtent: { value: 24000 },
       waterDeep: colorUniform('waterDeep'),
@@ -284,6 +286,7 @@ export function makeOcean() {
       uniform vec3 waterShallow;
       uniform float haze;
       ${atmosphereGLSL}
+      uniform sampler2D relief;
       ${seaIceGLSL}
 
       // Slopes, not displaced vertices: collision height remains exactly sea level.
@@ -400,6 +403,15 @@ export function makeOcean() {
             + clearAtmosphere(normalize(vec3(-sunDirection.x, .2, -sunDirection.z)), sunDirection) * .4;
           vec3 iceColour = ice.albedo * (iceAmbient * 1.15 + sunTint * vec3(1., .93, .84) * iceSun * 2.1);
           col = mix(col, iceColour, ice.cover);
+        }
+        vec2 uvRelief = (p / ${STEP}. + ${SIZE}. * .5) / ${SIZE}.;
+        if (max(abs(uvRelief.x-.5),abs(uvRelief.y-.5)) < .498) {
+          vec4 shore = texture2D(relief, uvRelief);
+          float ripple = atmosphereNoise(p*.034 + time*.08);
+          float wash = smoothstep(.57,.89,shore.a+.67*(ripple-.5));
+          col = mix(col, waterShallow*vec3(1.5,2.3,2.), shore.a*.42);
+          col = mix(col, vec3(.74,.89,.93), wash*(.24+.48*ripple));
+          col *= .55 + .45 * shore.b;
         }
         float seaHaze = 1. - exp(-distanceToCamera * .000019 * haze);
         vec3 hazeColour = clearAtmosphere(normalize(vec3(-viewDirection.x, .008, -viewDirection.z)), sunDirection);

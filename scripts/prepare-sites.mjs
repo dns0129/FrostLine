@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { unlinkSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -6,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const site = join(root, 'sites/frostline');
 const dist = join(site, 'dist');
 const files = ['combat-economy.js','enemy-ai.js','sortie-flow.js','mission-briefing.js','sortie-flow.css','ship-systems.js','playable-ships.js','naval-workshop.js',
-  'maps.js', 'quality.js', 'map-scenery.js', 'icebergs.js', 'sea-ice.js', 'fa18-armament.js',
+  'maps.js', 'assets/snowfield.jpg', 'assets/desert.jpg', 'assets/city-coast.jpg', 'quality.js', 'map-scenery.js', 'sea-ice.js', 'fa18-armament.js',
   'index.html', 'style.css', 'app.js', 'input.js', 'audio.js',
   'campaign.js', 'base-scene.js', 'vehicle-catalog.js', 'aircraft-systems.js', 'aircraft-stores.js', 'hangar-workshop.js', 'docs/aircraft-systems.md', 'docs/combat-economy.md', 'docs/campaign.md', 'docs/naval-systems.md', 'docs/sortie-flow.md', 'destroyer.js', 'naval-models.js', 'ambient-fleet.js', 'ship-camera.js', 'simulation.js', 'flight-presentation.js', 'chase-camera.js', 'speed-effects.js', 'renderer.js', 'terrain.js',
   'aircraft.js', 'fa18.js', 'assets/models/fa18c.glb', 'assets/models/fa18c.metadata.json', 'assets/models/f18-source/F-A-18C-rebuilt-v2.blend',
@@ -29,6 +30,13 @@ function inspect(directory, prefix = '') {
     if (entry.isDirectory()) inspect(join(directory, entry.name), relative + '/');
     else if (!files.includes(relative)) throw new Error(`Unexpected Site output: ${relative}`);
   }
+}
+// A local 1.22 build contains the retired map module. Remove only the
+// byte-identical generated copy and retain the existing unknown-file guard.
+const retired = join(dist, 'icebergs.js');
+if (existsSync(retired) && createHash('sha256').update(readFileSync(retired)).digest('hex') ===
+    'c17c992257952a8cf64b4a4830ef343b231bada73284bf241289eee5fb956a82') {
+  unlinkSync(retired);
 }
 inspect(dist);
 mkdirSync(dist, { recursive: true });

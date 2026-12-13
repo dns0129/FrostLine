@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import { MAPS, getMap } from '../maps.js';
+import { MAPS } from '../maps.js';
 import { makeTerrain } from '../terrain.js';
-import { getActiveMap, setActiveMap, terrainHeight, terrainGroundHeight, islandHeight } from '../world-math.js';
+import { getActiveMap, setActiveMap, terrainHeight, terrainGroundHeight, groundAt, EXTENT } from '../world-math.js';
 
 const MAP_LIST = Object.values(MAPS);
 const TIERS = ['low', 'high', 'ultra'];
@@ -139,27 +139,55 @@ for (const map of MAP_LIST) for (const quality of TIERS) {
       assert.equal(stats.quality, quality);
       assert.ok(state.triangles > 0 && state.triangles <= TRIANGLE_BUDGET[quality],
         `${state.triangles} submitted triangles exceeds ${TRIANGLE_BUDGET[quality]}`);
-      const maxDraws = map.id === 'north-atlantic' ? 12 : 30;
+      const maxDraws = 5;
       assert.ok(state.drawCalls > 0 && state.drawCalls <= maxDraws,
         `${state.drawCalls} submitted draws exceeds ${maxDraws}`);
       assert.equal(stats.triangles, state.triangles, 'triangles include every instance');
       assert.equal(stats.drawCalls, state.drawCalls);
-      assert.equal(stats.rockInstances + stats.sceneryInstances, state.instanceCount);
-      assert.ok(stats.rockInstances <= stats.maxPebbles);
+      assert.equal(stats.sceneryInstances, state.instanceCount);
+      assert.equal(stats.terrainBudget, TRIANGLE_BUDGET[quality]);
       for (const mesh of state.meshes) assertFiniteGeometry(mesh);
-      const islands = state.meshes.filter(mesh => mesh.userData.island);
-      assert.equal(islands.length, getMap(map.id).islands.length);
-      for (const mesh of islands) {
+      const relief = state.meshes.filter(mesh => mesh.userData.ground);
+      assert.equal(relief.length, 1);
+      for (const mesh of relief) {
         const position = mesh.geometry.attributes.position;
         // Every visible tier samples exactly the same metre-based heightfield.
         // Float32 storage can move a steep slope by a few millimetres.
-        for (let index = 0; index < position.count; index += Math.max(1, Math.floor(position.count / 120))) {
-          const expected = islandHeight(mesh.userData.island, position.getX(index), position.getZ(index));
-          assert.ok(Math.abs(position.getY(index) - expected) < .05,
+        for (let index = 0; index < mesh.geometry.drawRange.count; index += Math.max(1, Math.floor(mesh.geometry.drawRange.count / 120))) {
+          const vertex = mesh.geometry.index.getX(index);
+          const expected = groundAt(map, position.getX(vertex), position.getZ(vertex));
+          assert.ok(Math.abs(position.getY(vertex) - expected) < .05,
             `${mesh.name}: rendered height differs from collision source`);
         }
       }
     } finally { group.userData.dispose(); setActiveMap(previous.id ?? previous); }
+  });
+
+  test(`${map.id}/${quality}: close terrain follows the camera and agrees with collision between vertices`, () => {
+    const group = makeTerrain(quality,map.id);
+    try {
+      const mesh = group.children.find(m => m.userData.ground);
+      const { index, attributes: { position } } = mesh.geometry;
+      for (const [x,z] of [[-5140,-3600],[-6940,2100],[6450,-5600]]) {
+        group.userData.update(1,{x,z});
+        const state = inventory(group);
+        assert.equal(state.triangles, group.userData.stats.triangles);
+        assert.ok(state.triangles <= TRIANGLE_BUDGET[quality]);
+        assert.equal(index, mesh.geometry.index);
+        assert.equal(position, mesh.geometry.attributes.position);
+        let checked = 0;
+        for (let i=0; i<mesh.geometry.drawRange.count; i+=3) {
+          const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);
+          const u=(position.getX(a)+position.getX(b)+position.getX(c))/3;
+          const v=(position.getZ(a)+position.getZ(b)+position.getZ(c))/3;
+          if ((u-x)**2 + (v-z)**2 > 600**2) continue;
+          const y=(position.getY(a)+position.getY(b)+position.getY(c))/3;
+          assert.ok(Math.abs(groundAt(map,u,v)-y)<.001,'triangle interior matches ground');
+          checked++;
+        }
+        if (groundAt(map,x,z)>0) assert.ok(checked>300);
+      }
+    } finally { group.userData.dispose(); }
   });
 
   test(`${map.id}/${quality}: animation retains fixed resources and disposal releases all instance buffers once`, async () => {
@@ -186,29 +214,25 @@ for (const map of MAP_LIST) for (const quality of TIERS) {
 test('all maps preserve world scale and collision samples across quality rebuilds and reduce work in standard definition', () => {
   const previous = getActiveMap();
   try {
-    assert.equal(MAP_LIST.length, 10, 'all ten campaign theatres must be available');
+    assert.equal(MAP_LIST.length, 3);
     for (const map of MAP_LIST) {
       setActiveMap(map.id);
-      const samples = map.islands.flatMap(island => [-.5, 0, .5].flatMap(x => [-.5, 0, .5].map(z => ({
-        x: island.x + island.radius * x, z: island.z + island.radius * z,
-      }))));
+      const samples = Array.from({length: 200}, (_,i) => ({x: 9500*Math.sin(i), z: 9800*Math.cos(i*3)}));
       const collision = samples.map(point => terrainHeight(point.x, point.z));
       const groups = TIERS.map(quality => makeTerrain(quality, map.id));
       try {
         const states = groups.map(inventory);
         assert.ok(states[0].triangles < states[1].triangles * .75, `${map.id}: low must meaningfully reduce geometry`);
         assert.ok(states[1].triangles < states[2].triangles, `${map.id}: ultra must add geometry detail`);
-        const footprints = groups.map(group => {
-          group.updateMatrixWorld(true);
-          return inventory(group).meshes.filter(mesh => mesh.userData.island).map(mesh => {
-            mesh.geometry.computeBoundingBox();
-            const bounds = mesh.geometry.boundingBox;
-            return [mesh.userData.island.seed, bounds.min.x, bounds.max.x, bounds.min.z, bounds.max.z,
-              ...mesh.matrixWorld.elements];
-          });
-        });
-        assert.deepEqual(footprints[0], footprints[1], `${map.id}: quality must preserve horizontal world extents`);
-        assert.deepEqual(footprints[1], footprints[2]);
+        for (const group of groups) {
+          const mesh = group.children.find(m => m.userData.ground);
+          mesh.geometry.computeBoundingBox();
+          const {min,max} = mesh.geometry.boundingBox;
+          for (const d of ['x','z']) {
+            assert.ok(min[d] <= -16000 && max[d] >= 16000, 'all tiers include distant ranges');
+            assert.ok(min[d] >= -EXTENT && max[d] <= EXTENT);
+          }
+        }
         const scenery = groups.map(sceneryFootprints);
         assert.deepEqual(scenery[0], scenery[1], `${map.id}: scenery must retain its physical scale and placement`);
         assert.deepEqual(scenery[1], scenery[2]);

@@ -16,7 +16,7 @@ async function open(viewport, vehicle = 'aircraft') {
   await context.addInitScript(vehicle => {
     window.__now = 0; window.requestAnimationFrame = () => 0;
     Object.defineProperty(performance, 'now', { value: () => window.__now });
-    if (!localStorage.getItem('frostline-settings')) localStorage.setItem('frostline-settings', JSON.stringify({ vehicle, quality: 'low', sound: false, difficulty: 'easy', map: 'city-bay' }));
+    if (!localStorage.getItem('frostline-settings')) localStorage.setItem('frostline-settings', JSON.stringify({ vehicle, quality: 'low', sound: false, difficulty: 'easy', map: 'city-coast' }));
   }, vehicle);
   await context.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript',
     body: source + '\nwindow.__campaignQA={sim,world,sortie,result,frame,readouts,input};' }));
@@ -80,7 +80,7 @@ try {
       const s = await snapshot(page); assert.equal(s.state, 'playing'); assert.equal(s.chapter, level.id); assert.equal(s.map, level.mapId);
       assert.equal(s.allies, 3); assert.equal(s.gl, 0);
       assert.equal(await page.evaluate(() => window.__campaignQA.world.enemies.size), level.waves[0] + level.shipWaves[0] + 3);
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('frostline-settings')).map), 'city-bay');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('frostline-settings')).map), 'city-coast');
     });
     if (level.number === 1) {
       await check('Real keyboard F launches a locked missile; physical flight/hit records the first kill', async () => {

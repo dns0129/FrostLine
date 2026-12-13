@@ -104,7 +104,10 @@ for (const quality of ['low', 'high', 'ultra']) {
     const previousMap = getActiveMap(), setup = fixture(quality), { world } = setup;
     const retired = [], inventories = new Map();
     const persistent = world.scene.children.filter(object => object !== world.terrain);
-    const persistentResources = watchDisposal(new Set([...resourcesIn(world.sky), ...resourcesIn(world.ocean)]));
+    const shared = new Set([...resourcesIn(world.sky), ...resourcesIn(world.ocean)]);
+    // The ocean borrows a terrain-owned shadow map that is replaced on every switch.
+    shared.delete(world.terrain.userData.relief);
+    const persistentResources = watchDisposal(shared);
     try {
       await world.sky.userData.ready; await world.terrain.userData.ready;
       inventories.set(world.mapId, sceneInventory(world.scene));
@@ -136,8 +139,8 @@ for (const quality of ['low', 'high', 'ultra']) {
         else inventories.set(map.id, counts);
         for (const counts of retired) for (const count of counts.values()) assert.equal(count, 1);
         for (const count of persistentResources.values()) assert.equal(count, 0, 'sky and ocean resources survive map changes');
-        const island = map.islands[0];
-        assert.ok(Number.isFinite(terrainHeight(island.x, island.z)));
+        assert.equal(world.ocean.material.uniforms.relief.value, world.terrain.userData.relief);
+        assert.ok(Number.isFinite(terrainHeight(map.airSpawn[0], map.airSpawn[2])));
         if (map.structures.length) {
           const building = map.structures.find(structure => structure.kind === 'building');
           assert.equal(terrainHeight(building.x, building.z), building.y + building.height);
@@ -153,7 +156,7 @@ test('reapplying the selected map reasserts collision state without allocating o
     const terrain = world.terrain, children = [...world.scene.children];
     const resources = resourcesIn(terrain), releases = watchDisposal(resources), sceneCounts = sceneInventory(world.scene);
     const trail = [...world.trail];
-    setActiveMap('city-bay');
+    setActiveMap('city-coast');
     for (let repeat = 0; repeat < 10; repeat++) assert.equal(world.setMap(DEFAULT_MAP_ID), getMap(DEFAULT_MAP_ID));
     assert.equal(getActiveMap().id, DEFAULT_MAP_ID);
     assert.equal(world.terrain, terrain); assert.deepEqual(world.scene.children, children);
@@ -166,8 +169,8 @@ test('reapplying the selected map reasserts collision state without allocating o
 test('an invalid map selection returns to the original rendered geography, collisions and theme', () => {
   const previousMap = getActiveMap(), setup = fixture(), { world } = setup;
   try {
-    world.setMap('city-bay');
-    const city = getMap('city-bay'), building = city.structures[0];
+    world.setMap('city-coast');
+    const city = getMap('city-coast'), building = city.structures[0];
     assert.equal(terrainHeight(building.x, building.z), building.y + building.height);
     const retired = watchDisposal(resourcesIn(world.terrain));
     const fallback = world.setMap('unknown-or-obsolete-map');
@@ -226,30 +229,30 @@ for (const selectedAircraft of OWNED_VEHICLES.filter(vehicle => vehicle.aircraft
         .some(store => store.count > 0 && STORES[store.store]?.kind === 'anti-ship'),
     });
     vm.runInContext(['selectMap', 'start', 'base'].map(functionSource).join('\n'), context);
-    context.selectMap('city-bay');
-    assert.equal(context.settings.map, 'city-bay');
+    context.selectMap('city-coast');
+    assert.equal(context.settings.map, 'city-coast');
     assert.equal(writes.length, 1); assert.equal(writes[0].key, 'frostline-settings');
-    assert.equal(writes[0].value.map, 'city-bay');
+    assert.equal(writes[0].value.map, 'city-coast');
     assert.equal(writes[0].value.vehicle, selectedAircraft.id);
     context.start('training');
-    assert.equal(world.mapId, 'city-bay'); assert.equal(getActiveMap().id, 'city-bay');
+    assert.equal(world.mapId, 'city-coast'); assert.equal(getActiveMap().id, 'city-coast');
     assert.equal(sim.state, 'playing'); assert.equal(sim.mode, 'training');
     assert.equal(sim.player.aircraftId, selectedAircraft.aircraftId);
-    assert.equal(field('flightMapName').textContent, getMap('city-bay').name);
-    context.selectMap('ice-ocean');
-    assert.equal(context.settings.map, 'city-bay', 'playing must not change the saved or active map');
+    assert.equal(field('flightMapName').textContent, getMap('city-coast').name);
+    context.selectMap('snowfield');
+    assert.equal(context.settings.map, 'city-coast', 'playing must not change the saved or active map');
     assert.equal(writes.length, 1);
     context.base(); context.selectedMode = 'campaign';
-    context.selectMap('ice-ocean');
-    assert.equal(context.settings.map, 'city-bay', 'campaign selection must preserve the quick-map preference');
+    context.selectMap('snowfield');
+    assert.equal(context.settings.map, 'city-coast', 'campaign selection must preserve the quick-map preference');
     context.start('campaign');
     assert.equal(sim.mode, 'campaign'); assert.equal(world.mapId, DEFAULT_MAP_ID);
     assert.equal(sim.player.aircraftId, selectedAircraft.aircraftId);
-    assert.equal(getActiveMap().id, DEFAULT_MAP_ID); assert.equal(context.settings.map, 'city-bay');
+    assert.equal(getActiveMap().id, DEFAULT_MAP_ID); assert.equal(context.settings.map, 'city-coast');
     assert.equal(field('flightMapName').textContent, getMap(DEFAULT_MAP_ID).name);
     context.base(); context.selectedMode = 'training';
     context.start('training');
-    assert.equal(world.mapId, 'city-bay'); assert.equal(getActiveMap().id, 'city-bay');
+    assert.equal(world.mapId, 'city-coast'); assert.equal(getActiveMap().id, 'city-coast');
     assert.equal(sim.mode, 'training'); assert.equal(writes.length, 1);
     assert.equal(sim.player.aircraftId, selectedAircraft.aircraftId);
   } finally { setup.dispose(); setActiveMap(previousMap.id); }

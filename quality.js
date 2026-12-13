@@ -6,24 +6,21 @@ export const QUALITY_PRESETS = Object.freeze({
     shadows: false, shadowMapSize: 512,
     reflectionResolution: 256, reflectionHz: 15, reflectionHDR: false,
     cloudOctaves: 3, oceanDetail: 0, fleetLodDistance: 1800,
-    textureAnisotropy: 2, terrainSegments: 72, distantTerrainSegments: 28,
-    maxPebbles: 128, rockTextureSamples: 4,
+    textureAnisotropy: 2, terrainBudget: 75000, firCount: 2100, rockCount: 225,
   }),
   high: Object.freeze({
     id: 'high', label: '高清', pixelRatioCap: 1.5,
     shadows: true, shadowMapSize: 1024,
     reflectionResolution: 512, reflectionHz: 30, reflectionHDR: true,
     cloudOctaves: 5, oceanDetail: 1, fleetLodDistance: 2600,
-    textureAnisotropy: 4, terrainSegments: 118, distantTerrainSegments: 42,
-    maxPebbles: 288, rockTextureSamples: 7,
+    textureAnisotropy: 4, terrainBudget: 184000, firCount: 5200, rockCount: 480,
   }),
   ultra: Object.freeze({
     id: 'ultra', label: '超清', pixelRatioCap: 2,
     shadows: true, shadowMapSize: 2048,
     reflectionResolution: 768, reflectionHz: 30, reflectionHDR: true,
     cloudOctaves: 6, oceanDetail: 2, fleetLodDistance: 3600,
-    textureAnisotropy: 8, terrainSegments: 152, distantTerrainSegments: 56,
-    maxPebbles: 448, rockTextureSamples: 10,
+    textureAnisotropy: 8, terrainBudget: 330000, firCount: 9100, rockCount: 740,
   }),
 });
 

@@ -12,11 +12,11 @@ function finishWaves(sim) {
   for (let wave = 0; wave < 5 && sim.state === 'playing'; wave++) { clearBatch(sim); nextBatch(sim); }
 }
 const win = { won: true, health: 100, time: 300, score: 2500 };
-test.afterEach(() => setActiveMap('north-atlantic'));
+test.afterEach(() => setActiveMap('snowfield'));
 
-test('ten ordered sorties use ten distinct collision maps, progressive threats and four real friendly aircraft', () => {
+test('ten ordered sorties use three collision maps, progressive threats and four real friendly aircraft', () => {
   assert.equal(CAMPAIGN_LEVELS.length, 10);
-  assert.equal(new Set(CAMPAIGN_LEVELS.map(l => l.mapId)).size, 10);
+  assert.equal(new Set(CAMPAIGN_LEVELS.map(l => l.mapId)).size, 3);
   for (const [i, level] of CAMPAIGN_LEVELS.entries()) {
     const sim = new Simulation(); sim.start('campaign', 'easy', 'destroyer', level.id);
     assert.equal(sim.vehicle, 'aircraft'); assert.equal(getActiveMap().id, level.mapId);

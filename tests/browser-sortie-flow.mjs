@@ -14,7 +14,7 @@ async function open(viewport, { vehicle = 'aircraft', touch = false } = {}) {
   await context.addInitScript(vehicle => {
     window.__now = 0; window.requestAnimationFrame = () => 0;
     Object.defineProperty(performance, 'now', { value: () => window.__now });
-    if (!localStorage.getItem('frostline-settings')) localStorage.setItem('frostline-settings', JSON.stringify({ vehicle, quality: 'low', sound: false, map: 'city-bay' }));
+    if (!localStorage.getItem('frostline-settings')) localStorage.setItem('frostline-settings', JSON.stringify({ vehicle, quality: 'low', sound: false, map: 'city-coast' }));
   }, vehicle);
   await context.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript',
     body: source + '\nwindow.__sortieQA={sim,world,baseScene,frame,sortie,result,input,readouts};' }));
@@ -63,7 +63,7 @@ try {
     for (let page = 0; page < 3; page++) { assert.equal((await snapshot(p)).page, page); await next(p); }
     assert.equal((await snapshot(p)).state, 'menu'); await next(p);
     const s = await snapshot(p); assert.equal(s.state, 'playing'); assert.equal(s.chapter, 'dawn'); assert.equal(s.enemies, 4);
-    assert.equal(s.map, 'north-atlantic'); assert.equal(s.input, true); assert.equal(await p.locator('#sortieFlow').isVisible(), false); assert.equal(s.gl, 0);
+    assert.equal(s.map, 'snowfield'); assert.equal(s.input, true); assert.equal(await p.locator('#sortieFlow').isVisible(), false); assert.equal(s.gl, 0);
   });
   await check('A completed chapter opens next-chapter briefing and its real defense rules before launching', async () => {
     await p.evaluate(() => {
@@ -90,14 +90,14 @@ try {
     await p.click('#pauseBtn'); await p.click('#exitBtn'); assert.equal(await p.locator('#menu').isVisible(), true);
   });
   await check('Quick-map selection persists and leaves the fixed campaign geography unchanged', async () => {
-    await p.click('#startBtn'); await p.click('[data-category="quick"]'); await next(p); await p.click('[data-sortie-map="ice-ocean"]');
+    await p.click('#startBtn'); await p.click('[data-category="quick"]'); await next(p); await p.click('[data-sortie-map="desert"]');
     await p.click('[data-mission="intercept"]'); await next(p); await p.click('[data-brief-page="3"]'); await next(p);
-    assert.equal((await snapshot(p)).map, 'ice-ocean');
-    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('frostline-settings')).map), 'ice-ocean');
+    assert.equal((await snapshot(p)).map, 'desert');
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('frostline-settings')).map), 'desert');
     await p.click('#pauseBtn'); await p.click('#exitBtn'); await p.reload();
     await p.waitForFunction(() => !!window.__sortieQA, null, { timeout: 60000, polling: 100 });
     await p.click('#startBtn'); await next(p);
-    assert.equal(await p.locator('[data-sortie-map="ice-ocean"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await p.locator('[data-sortie-map="desert"]').getAttribute('aria-pressed'), 'true');
     await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
   });
   await check('Both new ships retain separate saved readiness and launch through training with original controls', async () => {

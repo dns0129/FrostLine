@@ -47,7 +47,7 @@
 
 ## 1.19 冰原海域（2026-10-17）
 
-在云端实现并验证第五张地图 `glacial-sea`：入海冰川、139 座实体冰山和海面着色器浮冰。地图说明、现实参考与游戏近似见 `docs/glacial-sea.md`。
+在云端实现并验证第五张地图 `glacial-sea`：入海冰川、139 座实体冰山和海面着色器浮冰。本节只保留当时的测试数据。该地图与专项测试已退役，当前三张地图使用 `npm run test:maps` 验证。
 
 - `npm run check`：通过（已加入 `icebergs.js`、`sea-ice.js`）。`npm test`：491 项全部通过。新增 `tests/glacial-sea.test.mjs` 9 项，覆盖冰山目录固定且不重叠、冰崖连续、三档冰山与冰川全部顶点和碰撞面一致、冰川冰崖、海冰水道、海面纹理原地更新和部署图冰山标注。原地图测试已扩展到五张图，并把冰山计入碰撞对照。
 - `python3 -m unittest discover -s tests -p 'test_*.py'`：5 项通过，新运行文件已加入白名单。`npm run prepare`：生成 71 个文件。`git diff --check`：通过。
