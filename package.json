@@ -14,6 +14,7 @@
     "test:campaign": "node tests/browser-campaign.mjs",
     "test:combat": "node tests/browser-combat-economy.mjs",
     "test:sortie": "node tests/browser-sortie-flow.mjs",
+    "test:models": "node tests/browser-flight-models.mjs",
     "test:maps": "node tests/browser-maps.mjs"
   }
 }

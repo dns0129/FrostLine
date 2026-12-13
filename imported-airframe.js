@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { makeJet } from './aircraft.js';
 
 // Shared rules for every imported (Blender/GLB) airframe: metres, nose -Z, +Y up,
@@ -89,7 +90,10 @@ export function makeImportedJet(assets, jetAssets, { parked = false, aircraftId,
   jet.name = name;
   const model = cleanAirframe(assets, aircraftId).clone(true); model.name = modelName; jet.add(model);
   const gear = [];
-  model.traverse(o => { if (o.userData.role === 'gear') { o.visible = parked; gear.push(o); } });
+  model.traverse(o => {
+    if (o.userData.role === 'gear') { o.visible = parked; gear.push(o); }
+    if (o.userData.role === 'crew') o.visible = !parked;
+  });
   const nozzles = [...assets.metadata.nozzles].sort((a, b) => a[0] - b[0]);
   const ownedGeometry = [];
   for (const plume of [jet.userData.exhaust, jet.userData.exhaustCore]) {
@@ -125,4 +129,12 @@ export function makeImportedJet(assets, jetAssets, { parked = false, aircraftId,
     dispose(); ownedGeometry.forEach(g => g.dispose()); jet.remove(stores);
   };
   return jet;
+}
+
+// One immutable airframe for all NPCs. Each clone owns its plume materials.
+export async function loadFormationJet() {
+  const url = new URL('./assets/models/k7.glb', import.meta.url);
+  const { scene } = await new GLTFLoader().loadAsync(url.href);
+  prepareAirframeMaterials(scene);
+  return scene;
 }

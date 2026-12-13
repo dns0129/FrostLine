@@ -40,7 +40,7 @@
 
 存档键仍是 `frostline-workshop-v1`，内容版本为 3。旧升级、经验和货币保留；1.21 已选择武器免费迁移为永久拥有，旧挂载数据不再影响出击。历史挂点解析器仅用于兼容旧数据和模型参考。新增机型在 `AIRCRAFT` 注册独立基础参数、公开参考和本机武器表，实际出击不配置挂架。
 
-导弹仍使用 `missiles-game.glb` 中十一型真实比例模型，来源、尺寸与估计项见 `assets/MISSILES-ART.md`。清洁机体由导入模型共享，不破坏原 GLB 和可编辑源文件；详细几何回归见 `tests/airframe-clean.test.mjs`。
+游戏使用 `missiles-game.glb` 中的十一款外观模型，部分细节为美术估计。机库与出击共用机体网格，分别控制起落架和乘员的可见性。几何回归见 `tests/airframe-clean.test.mjs` 与 `tests/flight-art.test.mjs`。
 
 ## 公开参考
 
@@ -56,6 +56,8 @@
 - PL-10E 展示数据见 [新华网 2021 年 9 月 28 日报道](https://www.news.cn/mil/2021-09/28/c_1211385674.htm)；PL-15 / PL-15E 尺寸与质量参考 [Wikipedia：PL-15](https://en.wikipedia.org/wiki/PL-15)；鹰击-83 家族参考 [Wikipedia：YJ-83](https://en.wikipedia.org/wiki/YJ-83)。
 
 ## 模型来源与许可
+
+2026 年 12 月的 Blender 重制保留了两架可驾驶飞机的开源底模与机体比例。座舱内部、蒙皮接缝和金属表面采用美术近似。歼-16 的部分轮廓仍来自苏-27 底模。编队和对手使用虚构的 K-7，源文件为 `assets/models/k7-source/K-7.blend`。模型外观与飞行参数相互独立。
 
 - F/A-18C：`assets/models/fa18c.glb`，GPL-2.0，源自 [FGMEMBERS/F-18C](https://github.com/FGMEMBERS/F-18C)，可编辑源文件随附 `assets/models/f18-source/`。
 - 歼-16：`assets/models/j16.glb`，GPL-2.0，由 [FGMEMBERS/SU-27](https://github.com/FGMEMBERS/SU-27) 网格改制（双座座舱、加高垂尾、翼尖吊舱、PL-15/PL-10 挂载与涂装），可编辑源文件 `assets/models/j16-source/J-16.blend` 与许可证 `COPYING` 随游戏发布。

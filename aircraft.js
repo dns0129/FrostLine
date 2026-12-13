@@ -522,7 +522,11 @@ export function makeJetAssets() {
 
 export function makeJet(assets, enemy = false) {
   const group = new THREE.Group(); group.name = enemy ? 'K-7 adversary' : 'K-7 Peregrine';
-  for (const [name, geometry] of Object.entries(assets.geometries)) {
+  if (assets.formation) {
+    const model = assets.formation.clone(true);
+    model.traverse(o => { if (o.userData.role === 'insignia') o.visible = !enemy; });
+    group.add(model);
+  } else for (const [name, geometry] of Object.entries(assets.geometries)) {
     if (enemy && name === 'mark') continue;
     const mesh = new THREE.Mesh(geometry, assets.materials[name]); mesh.name = `aircraft-${name}`;
     mesh.frustumCulled = true; group.add(mesh);

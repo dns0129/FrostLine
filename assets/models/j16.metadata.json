@@ -1,7 +1,7 @@
 {
   "asset": "j16.glb",
   "blend": "assets/models/j16-source/J-16.blend",
-  "blend_sha256": "8104bd288b6837d104ecbdcb5413066e6fe8017804ac7b254518e59e75c657eb",
+  "blend_sha256": "755dcd341171f35e27ccd1bc317055b427407b467e6f5083487548600ce2110b",
   "units": "metres",
   "blender_axes": "+Z up, nose -Y, +X port",
   "glb_axes": "+Y up, nose -Z",
@@ -11,7 +11,7 @@
   "scale_from_source": 0.99199,
   "fin_height_gain_m": 0.42,
   "parked_oleo_compression_m": 0.311,
-  "triangles": 12755,
+  "triangles": 17395,
   "stores": [
     {
       "type": "PL-15",

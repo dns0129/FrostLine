@@ -1,6 +1,7 @@
 {
   "asset": "fa18c.glb",
-  "blend_sha256": "b20bf21f5b4b93541a0108bec6924831a84d820c84cd0d46936ec64a4fed609a",
+  "blend": "assets/models/f18-source/F-A-18C-flight.blend",
+  "blend_sha256": "d38e62e03cfebc621df81e7daa3b6c735216da6d6f9fcb3099db2fd0c3b55cab",
   "units": "metres",
   "forward": "-Z",
   "up": "+Y",
@@ -31,10 +32,11 @@
       7.373185634613037
     ]
   ],
-  "batchCount": 38,
+  "batchCount": 45,
   "sourceTriangles": {
-    "airframe": 32562,
-    "gear": 67032
+    "airframe": 35210,
+    "gear": 67032,
+    "crew": 1222
   },
   "license": "GPL-2.0",
   "sourceUrl": "https://github.com/FGMEMBERS/F-18C"

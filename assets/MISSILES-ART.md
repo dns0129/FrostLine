@@ -1,6 +1,6 @@
-# 导弹模型（真实比例）
+# 导弹游戏外观模型
 
-十一型导弹按公开的长度、弹径和翼展 1:1 建模，几何由 `scripts/missile_kit.py` 生成。详细模型在 `assets/models/missiles/`。可编辑源文件为 `assets/models/missiles-source/Missiles.blend`，中、美两组分两排放在展示架上。对比图为 `assets/three-views/Missiles-real-scale-CN.png` 和 `Missiles-real-scale-US.png`。游戏中所有导弹都使用这些模型，见下文。
+11 款游戏道具的可编辑源文件为 [Missiles.blend](models/missiles-source/Missiles.blend)，独立的展示版在 `assets/models/missiles/`。新版的边缘与涂装见[渲染图](three-views/flight/props.png)和 [Blender 模型说明](FLIGHT-MODELS.md)。下表保留早期外形参考，部分比例为估计，标记为美术设计。
 
 | 导弹 | 文件 | 全长 | 弹径 | 翼/舵尖圆直径 | 质量 |
 | --- | --- | --- | --- | --- | --- |
@@ -37,23 +37,9 @@
 
 ## 游戏接入
 
-`missiles-game.glb` 含十一型的低面数版本（`missile_kit.py` 的 `detail="game"`），每型约 500–800 个三角形，共约 6,600 个，文件约 250 KB。每型按材质分 3–5 个网格，长度、弹径与翼展同详细模型一致。`missile-models.js` 生成以弹轴、弹长中点为原点的模板。渲染器只加载一次，飞机挂载和飞行中的导弹共用这些模板。
+游戏只加载一次 `missiles-game.glb`。该文件包含 11 款低面数模型，共 7,114 个三角形，约 899 KiB。各模型共用一套内嵌涂装。展示模型单独保存，供 Blender 渲染。
 
-| 场合 | 显示的模型 |
-| --- | --- |
-| 歼-16 挂架与发射 | PL-15、PL-10、鹰击-83K（挂架位置取自 `j16.glb` 原烘焙导弹的中心） |
-| 大黄蜂挂架 | AIM-7M、鱼叉、机身挂点的 AIM-120C 用新模型；翼下 AIM-120C 与翼尖 AIM-9M 保留按挂架实测拟合的模型（`fa18-armament.js`）；副油箱仍为程序生成 |
-| 大黄蜂发射后 | AIM-9M、AIM-120C、AIM-7M、鱼叉（不带挂架适配器） |
-| 伯克级 | 防空 SM-2MR，反舰 RGM-84 |
-| 052D 型 | 防空 HQ-10，反舰 YJ-83 |
-| D-21 霜卫（虚构） | 沿用 052D 的 HQ-10 / YJ-83（游戏设定） |
-| 敌机来袭导弹（虚构敌机） | AIM-7M（与中程半主动的游戏行为对应，游戏设定） |
-
-- 比挂架原校准导弹更粗的挂载（鹰击-83K）整体下移 `STORES.yj83k.visual.hang`（0.08 m）。
-- `STORES` 中各型的 `visual` 尺寸与模型一致。
-- 模型加载失败时，退回烘焙模板和程序外形，游戏照常运行。
-- 弹体外形只影响显示，不改变质量、阻力、射程等游戏数值。
-- 测试：`tests/missile-models.test.mjs` 检查尺寸、朝向、面数、资源释放、发射映射、大黄蜂挂载与飞行中的显示；`tests/j16.test.mjs` 检查歼-16 挂载。
+1.22 起机库与出击的飞机均隐藏外挂，局内飞行物使用共享模型。外观更新不改变游戏数值。资源加载失败时沿用原有后备外形。
 
 ## 坐标与导出
 

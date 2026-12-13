@@ -174,8 +174,8 @@ SPECS = {
 
 DETAIL = {
     # lathe segments, nose rings, small-part segments, section bands, stencil
-    'high': {'seg': 48, 'nose': 18, 'small': 32, 'bands': True, 'stencil': True},
-    'game': {'seg': 14, 'nose': 6, 'small': 10, 'bands': False, 'stencil': False},
+    'high': {'seg': 64, 'nose': 24, 'small': 40, 'bands': True, 'stencil': True},
+    'game': {'seg': 16, 'nose': 6, 'small': 10, 'bands': False, 'stencil': False},
 }
 
 

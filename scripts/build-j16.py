@@ -49,7 +49,7 @@ C_COCKPIT = K.collection('J-16 canopy & cockpit')
 C_GEAR = K.collection('J-16 landing gear')
 C_STORES = K.collection('J-16 pods & weapons')
 
-M_SKIN = K.image_material('J-16 skin (PLAAF grey)', TEXTURE, rough=0.52, bump=0.35)
+M_SKIN = K.image_material('J-16 skin (PLAAF grey)', TEXTURE, rough=0.52)
 M_PAINT = K.material('J-16 grey paint', GREY, rough=0.5)
 M_GLASS = K.material('J-16 canopy glass', (0.10, 0.11, 0.10), rough=0.04, alpha=0.28, spec=0.9)
 M_COCKPIT = K.material('J-16 cockpit interior', (0.035, 0.038, 0.04), rough=0.8)
@@ -217,13 +217,41 @@ def w_at(y):
 def zs_at(y):
     return K.interp([(s[0], z) for s, z in zip(STATIONS, sill)], y)
 bm = bmesh.new(); bm.from_mesh(hull.data)
+# Trim the long triangles at the tub ends before removing the old decking.
+# Cutting by face centre alone left triangular holes all the way to the spine.
+for y in (6.06, 8.10):
+    local = [f for f in bm.faces if any(abs(v.co.x)<.68 and v.co.z>.83 for v in f.verts)
+             and min(v.co.y for v in f.verts) <= y <= max(v.co.y for v in f.verts)]
+    edges = set(e for f in local for e in f.edges)
+    bmesh.ops.bisect_plane(bm,geom=local + list(edges),plane_co=(0,y,0),plane_no=(0,1,0),dist=.00001)
+bm.normal_update()
 cut = []
 for f in bm.faces:
     c = f.calc_center_median()
-    if 6.05 < c.y < 8.08 and abs(c.x) < w_at(c.y) - 0.03 and c.z > zs_at(c.y) - 0.06 and f.normal.z > 0.15:
+    if 6.06 < c.y < 8.10 and abs(c.x) < w_at(c.y) - 0.03 and c.z > zs_at(c.y) - 0.06 and f.normal.z > 0.15:
         cut.append(f)
 bmesh.ops.delete(bm, geom=cut, context='FACES')
 bm.to_mesh(hull.data); bm.free()
+
+# Blend the arched canopy back into the existing dorsal contour.
+rings = []
+for y,w,shoulder,top in [(8.12,.428,1.24,1.625), (8.36,.455,1.24,1.594),
+                         (8.74,.478,1.232,1.537), (9.03,.49,1.235,1.489),
+                         (9.38,.476,1.2,1.397)]:
+    rings.append([(w*math.cos(t), y, shoulder+(top-shoulder)*max(0,math.sin(t))**.78)
+                  for t in [math.pi*j/14 for j in range(15)]])
+faces = [(k,k+15,k+16,k+1) for i in range(len(rings)-1) for k in range(15*i,15*i+14)]
+K.mesh_object('Dorsal canopy fairing',sum(rings,[]),faces,C_AIR,M_PAINT,smooth=True,recalc=False)
+for side in (-1,1):
+    edge = []
+    for i,(y,w,_) in enumerate(STATIONS[3:],3):
+        zs = sill[i]
+        edge.extend([(side*(w-.052),y,zs+.009),(side*(w+.062),y,zs-.016),
+                     (side*(w+.073),y,zs-.156)])
+    faces = [(k,k+1,k+4,k+3) for i in range(len(edge)//3-1) for k in (3*i,3*i+1)]
+    if side < 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    K.mesh_object('Cockpit sill fairing',edge,faces,C_AIR,M_PAINT,smooth=True,recalc=False)
 
 # rear cockpit tub, instrument panel and seat
 ys = [6.0 + (8.06 - 6.0) * k / 12 for k in range(13)]
@@ -364,7 +392,41 @@ sc.collection.objects.link(sun)
 cam = bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera'))
 sc.collection.objects.link(cam); sc.camera = cam
 cam.location = (16, -22, 9); cam.rotation_euler = (math.radians(70), 0, math.radians(36))
-sc.render.engine = 'BLENDER_EEVEE'
+from airframe_finish import finish
+finish('j16', root)
+# Export a true tangent-space normal map. A Blender Bump linked to the
+# livery would otherwise be serialized as if the paint RGB were normals.
+import numpy as np
+image = bpy.data.images[TEXTURE.name]
+image.pack()
+w, h = image.size
+raw = np.empty(4*w*h, dtype=np.float32)
+image.pixels.foreach_get(raw)
+height = raw.reshape(h,w,4)[:,:,:3].mean(axis=2)
+height = height.reshape(h//2,2,w//2,2).mean(axis=(1,3))
+# A clipped high-pass filter keeps large paint markings from embossing the skin.
+base = sum(np.roll(height, offset, axis) for axis in (0,1) for offset in (-2,2)) * .25
+height = np.clip(height-base,-.026,.026)
+ny, nx = np.gradient(height)
+normal = np.stack((-nx*2.2, -ny*2.2, np.ones_like(nx)),axis=2)
+normal /= np.linalg.norm(normal,axis=2,keepdims=True)
+rgba = np.ones((h//2,w//2,4), dtype=np.float32)
+rgba[:,:,:3] = normal*.5+.5
+relief = bpy.data.images.new('J16 lacquer normals',width=w//2,height=h//2,alpha=False)
+relief.colorspace_settings.name = 'Non-Color'
+relief.pixels.foreach_set(rgba.ravel())
+relief.update()
+relief.pack()
+tree = M_SKIN.node_tree
+sampler = tree.nodes.new('ShaderNodeTexImage')
+sampler.image = relief
+sampler.location = (-660,-510)
+surface = tree.nodes.new('ShaderNodeNormalMap')
+surface.location = (-305,-350)
+tree.links.new(sampler.outputs['Color'],surface.inputs['Color'])
+tree.links.new(surface.outputs[0],tree.nodes['Principled BSDF'].inputs['Normal'])
+bpy.context.preferences.filepaths.save_version = 0
+meshes = [o for o in sc.objects if o.type == 'MESH']
 
 tri = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)
 BLEND.parent.mkdir(parents=True, exist_ok=True)
@@ -374,7 +436,7 @@ bpy.ops.wm.save_as_mainfile(filepath=str(BLEND), compress=True, relative_remap=T
 # game/glTF convention: Y-up, nose toward -Z (same as fa18c.glb)
 root.rotation_euler.z = math.pi
 bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', export_yup=True,
-                          export_apply=True, export_extras=True, export_cameras=False,
+                          export_apply=True, export_vertex_color='ACTIVE', export_extras=True, export_cameras=False,
                           export_lights=False)
 report = {
     'asset': GLB.name, 'blend': str(BLEND.relative_to(ROOT)),

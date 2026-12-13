@@ -1,6 +1,6 @@
 # 歼-16 Blender 模型
 
-可编辑源文件 `assets/models/j16-source/J-16.blend`，导出件 `assets/models/j16.glb`（内嵌贴图，公制、Y 向上、机头朝 -Z，与 `fa18c.glb` 一致）。三视图与透视渲染见 `assets/three-views/J-16-three-view.png`。1.14 起作为可驾驶飞机接入游戏：`j16.js` 以喷口轴线（离地 2.0 m）为机体原点，起落架在空中隐藏。挂架上显示的是 `missile-models.js` 加载的真实比例 PL-15 / PL-10 / 鹰击-83K（见 [MISSILES-ART.md](MISSILES-ART.md)）；模型内烘焙的导弹网格只用于确定挂点位置，并作加载失败时的后备模板。参数与挂点见 `docs/aircraft-systems.md`。
+当前可编辑源文件为 [J-16.blend](models/j16-source/J-16.blend)，游戏加载 [j16.glb](models/j16.glb)。本次更新双座舱、乘员、蒙皮和机尾，详见 [Blender 模型说明](FLIGHT-MODELS.md) 与[新版渲染图](three-views/flight/j16.png)。1.22 起机库与飞行场景都隐藏外挂。下文的旧版三视图及附件记录描述源文件保留的历史外观。
 
 ## 素材来源
 

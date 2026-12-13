@@ -85,9 +85,12 @@ export class BaseScene {
     }
     for (let x = -27; x <= 27; x += 4.5) this.box(this.hangarBack, [.14, 14.6, .1], [x, 7.4, 23.65], 'dark');
     this.hangarRoof = this.box(g, [57, .6, 40], [0, 15.2, 4], 'dark');
-    for (let x = -18; x <= 18; x += 18) {
-      this.box(g, [8, .13, .5], [x, 14.7, -6], 'light');
-      const light = new THREE.PointLight('#ffd8a0', 55, 27, 2); light.position.set(x, 10, 7); g.add(light);
+    // Keep the light sources within the shelter so both parked aircraft
+    // have readable canopy reflections even when the roof blocks the sun.
+    for (const [x, z, colour, power] of [[-6,-5,'#fff2da',290],[7,-3,'#d9ebff',215],[1,8,'#b9d6ff',340]]) {
+      this.box(g, [6, .13, .5], [x, 14.7, z], 'light');
+      const light = new THREE.PointLight(colour, power, 26, 2);
+      light.position.set(x, 11.7, z); g.add(light);
     }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: labelTexture('HANGAR 01') }));
     sign.position.set(0, 12, 23.6); sign.rotation.y = Math.PI; this.hangarBack.add(sign);
@@ -102,7 +105,8 @@ export class BaseScene {
     this.jets = { aircraft: makeFA18(this.world.fa18Assets,this.world.jetAssets,{parked:true}),
       j16: makeJ16(this.world.j16Assets,this.world.jetAssets,{parked:true}) };
     for (const jet of Object.values(this.jets)) {
-      jet.position.y = jet.userData.groundOffset;
+      // Rest the tyres at the top of the concrete slab (Y = -0.07).
+      jet.position.y = jet.userData.groundOffset - (jet.userData.modelId === 'j16' ? .09 : .11);
       jet.userData.exhaust.visible = false; jet.userData.exhaustCore.visible = false;
       jet.traverse(mesh => { if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
       g.add(jet);
@@ -169,7 +173,14 @@ export class BaseScene {
       if(isShipVehicle(next)){this.ship=this.ships[next];for(const model of Object.values(this.ships))model.visible=model===this.ship;}
       this.air.visible = !isShipVehicle(next); this.naval.visible = isShipVehicle(next);
       if (!isShipVehicle(next)) { this.jet = this.jets[next]; for (const jet of Object.values(this.jets)) jet.visible = jet === this.jet; }
-      const extent = isShipVehicle(next) ? 100 : 36;
+      // Let daylight enter through the open front instead of casting a
+      // uniform roof shadow over the whole floor. Keep the harbour sun.
+      const ship = isShipVehicle(next);
+      if (ship) this.sun.position.set(-70,120,-35);
+      else this.sun.position.set(-38,57,-105);
+      this.sun.color.set(ship ? '#ffdfb0' : '#fff1df');
+      this.sun.intensity = ship ? 3.1 : 2.45;
+      const extent = ship ? 100 : 20;
       Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 1, far: 450 });
       this.sun.shadow.camera.updateProjectionMatrix(); this.dirty = true;
     }
@@ -227,6 +238,8 @@ export class BaseScene {
     this.camera.updateProjectionMatrix();
     this.water.material.uniforms.time.value = now / 1000;
     if (isShipVehicle(this.vehicle)) { this.ship.position.y = .5 + Math.sin(now * .00115) * .1; this.ship.rotation.z = Math.sin(now * .00094) * .002; }
+    this.scene.environment = this.air.visible ? (this.world.scene?.environment ?? null) : null;
+    this.scene.environmentIntensity = .28;
     renderer.info.reset(); renderer.render(this.scene, this.camera);
   }
 }
